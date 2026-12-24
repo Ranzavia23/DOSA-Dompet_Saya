@@ -81,6 +81,7 @@ fun HomeScreen(
     isDailyRecapReady: Boolean,
     onOpenFullTransactionForm: () -> Unit,
     onNavigateToWallets: () -> Unit,
+    onOpenBackupRestore: () -> Unit,
     onOpenLockSettings: () -> Unit,
     onOpenRecapSettings: () -> Unit,
 ) {
@@ -125,8 +126,13 @@ fun HomeScreen(
                     titleContentColor = MaterialTheme.colorScheme.onBackground,
                 ),
                 actions = {
-                    TextButton(onClick = onOpenFullTransactionForm) {
-                        Text("Form Lengkap")
+                    IconButton(onClick = onOpenBackupRestore) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_backup),
+                            contentDescription = "Backup dan Restore",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp),
+                        )
                     }
                     IconButton(onClick = onOpenRecapSettings) {
                         Icon(

@@ -93,6 +93,7 @@ fun DosaApp(
     repository: LedgerRepository,
     isAppLockEnabled: Boolean,
     isDailyRecapReady: Boolean,
+    onOpenBackupRestore: () -> Unit,
     onOpenLockSettings: () -> Unit,
     onOpenRecapSettings: () -> Unit,
     onSchedulesChanged: () -> Unit,
@@ -181,6 +182,7 @@ fun DosaApp(
                         onNavigateToWallets = {
                             navigateTopLevel(Routes.WALLETS)
                         },
+                        onOpenBackupRestore = onOpenBackupRestore,
                         onOpenLockSettings = onOpenLockSettings,
                         onOpenRecapSettings = onOpenRecapSettings,
                     )

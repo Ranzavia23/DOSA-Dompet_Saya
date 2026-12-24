@@ -287,8 +287,8 @@ class ScheduledTransferExecutor(
     private val eventNotifier: (ScheduledExecutionEvent) -> Unit,
     private val todayProvider: () -> LocalDate = { LocalDate.now() },
     private val nowProvider: () -> Long = { System.currentTimeMillis() },
+    private val executionMutex: Mutex = Mutex(),
 ) {
-    private val executionMutex = Mutex()
 
     suspend fun processDueSchedules(): List<ScheduledExecutionEvent> = executionMutex.withLock {
         val today = todayProvider()

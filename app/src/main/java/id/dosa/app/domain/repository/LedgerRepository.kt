@@ -1,5 +1,6 @@
 package id.dosa.app.domain.repository
 
+import id.dosa.app.backup.BackupSnapshot
 import id.dosa.app.domain.model.Category
 import id.dosa.app.domain.model.CategoryType
 import id.dosa.app.domain.model.DailySummary
@@ -55,4 +56,7 @@ interface LedgerRepository {
     suspend fun setScheduledTransferActive(id: String, active: Boolean)
     suspend fun deleteScheduledTransfer(id: String)
     suspend fun countActiveScheduledTransfers(): Int
+
+    suspend fun exportBackupSnapshot(): BackupSnapshot
+    suspend fun restoreBackupSnapshot(snapshot: BackupSnapshot)
 }

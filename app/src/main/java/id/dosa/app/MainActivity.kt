@@ -21,6 +21,7 @@ import id.dosa.app.recap.DailyRecapScheduleCalculator
 import id.dosa.app.security.AppLockMethod
 import id.dosa.app.security.AuthAvailability
 import id.dosa.app.security.BiometricAuthHelper
+import id.dosa.app.ui.backup.BackupRestoreScreen
 import id.dosa.app.ui.lock.AppLockSettingsSheet
 import id.dosa.app.ui.lock.LockScreen
 import id.dosa.app.ui.navigation.DosaApp
@@ -45,11 +46,24 @@ class MainActivity : FragmentActivity() {
     private var settingsTargetMethod by mutableStateOf(AppLockMethod.BIOMETRIC_OR_DEVICE_CREDENTIAL)
 
     private var showRecapSettingsSheet by mutableStateOf(false)
+    private var showBackupRestoreScreen by mutableStateOf(false)
     private var hasNotificationPermission by mutableStateOf(false)
     private var showOpenNotifSettingsFallback by mutableStateOf(false)
     private var recapStatusMessage by mutableStateOf<String?>(null)
 
     private var isAuthPromptActive = false
+
+    private val createBackupDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri ->
+        appContainer.backupCoordinator.onExportDocumentPicked(uri)
+    }
+
+    private val openBackupDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        appContainer.backupCoordinator.onRestoreDocumentPicked(uri)
+    }
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -71,6 +85,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        showBackupRestoreScreen = savedInstanceState?.getBoolean(KEY_SHOW_BACKUP_SCREEN, false) ?: false
         window.setFlags(
             WindowManager.LayoutParams.FLAG_SECURE,
             WindowManager.LayoutParams.FLAG_SECURE,
@@ -83,6 +98,7 @@ class MainActivity : FragmentActivity() {
             DosaTheme {
                 val lockState by appContainer.appLockManager.lockState.collectAsStateWithLifecycle()
                 val recapState by appContainer.dailyRecapState.collectAsStateWithLifecycle()
+                val backupUiState by appContainer.backupCoordinator.uiState.collectAsStateWithLifecycle()
 
                 if (lockState.isLocked) {
                     LaunchedEffect(lockState.shouldAutoPrompt, lockState.lockMethod, authAvailability) {
@@ -124,11 +140,45 @@ class MainActivity : FragmentActivity() {
                             }
                         },
                     )
+                } else if (showBackupRestoreScreen) {
+                    BackupRestoreScreen(
+                        uiState = backupUiState,
+                        onBack = {
+                            appContainer.backupCoordinator.onScreenClosed()
+                            showBackupRestoreScreen = false
+                        },
+                        onRequestExport = { password, confirmPassword ->
+                            val fileName = appContainer.backupCoordinator.prepareExport(
+                                password = password,
+                                confirmPassword = confirmPassword,
+                            )
+                            if (fileName != null) {
+                                try {
+                                    createBackupDocumentLauncher.launch(fileName)
+                                } catch (_: ActivityNotFoundException) {
+                                    appContainer.backupCoordinator.onExportDocumentPicked(null)
+                                }
+                            }
+                        },
+                        onPickRestoreFile = {
+                            try {
+                                openBackupDocumentLauncher.launch(arrayOf("*/*"))
+                            } catch (_: ActivityNotFoundException) {
+                                appContainer.backupCoordinator.onRestoreDocumentPicked(null)
+                            }
+                        },
+                        onConfirmRestore = { password ->
+                            appContainer.backupCoordinator.startRestore(password)
+                        },
+                    )
                 } else {
                     DosaApp(
                         repository = appContainer.ledgerRepository,
                         isAppLockEnabled = lockState.isAppLockEnabled,
                         isDailyRecapReady = recapState.enabled && hasNotificationPermission,
+                        onOpenBackupRestore = {
+                            showBackupRestoreScreen = true
+                        },
                         onOpenLockSettings = {
                             settingsStatusMessage = null
                             settingsShowOpenSecurity = false
@@ -227,6 +277,18 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_SHOW_BACKUP_SCREEN, showBackupRestoreScreen)
+    }
+
+    override fun onDestroy() {
+        if (!isChangingConfigurations) {
+            appContainer.backupCoordinator.clearPendingExportPassword()
+        }
+        super.onDestroy()
     }
 
     override fun onPause() {
@@ -407,5 +469,9 @@ class MainActivity : FragmentActivity() {
                 settingsShowOpenSecurity = false
             },
         )
+    }
+
+    companion object {
+        private const val KEY_SHOW_BACKUP_SCREEN = "show_backup_restore_screen"
     }
 }

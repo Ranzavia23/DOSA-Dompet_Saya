@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import id.dosa.app.backup.BackupCoordinator
+import id.dosa.app.backup.BackupCrypto
+import id.dosa.app.backup.BackupManager
 import id.dosa.app.data.local.DosaDatabase
 import id.dosa.app.data.local.RoomTransactionRunner
 import id.dosa.app.data.repository.RoomLedgerRepository
@@ -30,9 +33,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 
 class AppContainer(private val application: Application) {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val ledgerMutationMutex = Mutex()
 
     val appLockManager: AppLockManager = AppLockManager(
         settingsStore = FileAppLockSettingsStore(application),
@@ -74,6 +79,30 @@ class AppContainer(private val application: Application) {
             scheduledTransferDao = database.scheduledTransferDao(),
             transactionRunner = RoomTransactionRunner(database),
             eventNotifier = { event -> scheduledTransferNotifier.notify(event) },
+            executionMutex = ledgerMutationMutex,
+        )
+    }
+
+    val backupManager: BackupManager by lazy {
+        BackupManager(
+            repository = ledgerRepository,
+            crypto = BackupCrypto(),
+            mutationMutex = ledgerMutationMutex,
+        )
+    }
+
+    val backupCoordinator: BackupCoordinator by lazy {
+        BackupCoordinator(
+            context = application,
+            backupManager = backupManager,
+            scope = applicationScope,
+            onRestoreCompleted = {
+                syncScheduledTransferWork()
+                val recapState = dailyRecapStateStore.load()
+                if (recapState.enabled) {
+                    DailyRecapScheduler.scheduleNext(application, recapState)
+                }
+            },
         )
     }
 

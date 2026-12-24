@@ -28,6 +28,9 @@ interface WalletDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(wallets: List<WalletEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAllStrict(wallets: List<WalletEntity>)
+
     @Update
     suspend fun update(wallet: WalletEntity)
 
@@ -36,6 +39,9 @@ interface WalletDao {
 
     @Query("DELETE FROM wallets WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM wallets")
+    suspend fun deleteAll()
 
     @Query("SELECT COUNT(*) FROM wallets")
     suspend fun count(): Int
@@ -58,6 +64,9 @@ interface CategoryDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(categories: List<CategoryEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAllStrict(categories: List<CategoryEntity>)
+
     @Update
     suspend fun update(category: CategoryEntity)
 
@@ -66,6 +75,9 @@ interface CategoryDao {
 
     @Query("DELETE FROM categories WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM categories")
+    suspend fun deleteAll()
 
     @Query("SELECT COUNT(*) FROM categories")
     suspend fun count(): Int
@@ -91,11 +103,17 @@ interface TransactionDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(transaction: TransactionEntity)
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAllStrict(transactions: List<TransactionEntity>)
+
     @Update
     suspend fun update(transaction: TransactionEntity)
 
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM transactions")
+    suspend fun deleteAll()
 
     @Query("SELECT COUNT(*) FROM transactions WHERE walletId = :walletId OR toWalletId = :walletId")
     suspend fun countByWalletId(walletId: String): Int
@@ -115,6 +133,9 @@ interface ScheduledTransferDao {
     @Query("SELECT * FROM scheduled_transfers ORDER BY active DESC, nextRunDate ASC, createdAt DESC")
     fun observeAll(): Flow<List<ScheduledTransferEntity>>
 
+    @Query("SELECT * FROM scheduled_transfers ORDER BY active DESC, nextRunDate ASC, createdAt DESC")
+    suspend fun getAll(): List<ScheduledTransferEntity>
+
     @Query("SELECT * FROM scheduled_transfers WHERE active = 1 AND nextRunDate <= :today ORDER BY nextRunDate ASC, createdAt ASC")
     suspend fun getDueActive(today: String): List<ScheduledTransferEntity>
 
@@ -124,11 +145,17 @@ interface ScheduledTransferDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(schedule: ScheduledTransferEntity)
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAllStrict(schedules: List<ScheduledTransferEntity>)
+
     @Update
     suspend fun update(schedule: ScheduledTransferEntity)
 
     @Query("DELETE FROM scheduled_transfers WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM scheduled_transfers")
+    suspend fun deleteAll()
 
     @Query("SELECT COUNT(*) FROM scheduled_transfers WHERE active = 1")
     suspend fun countActive(): Int

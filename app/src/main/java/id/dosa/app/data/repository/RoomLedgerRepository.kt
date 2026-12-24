@@ -1,5 +1,7 @@
 package id.dosa.app.data.repository
 
+import id.dosa.app.backup.BackupCodec
+import id.dosa.app.backup.BackupSnapshot
 import id.dosa.app.data.local.dao.CategoryDao
 import id.dosa.app.data.local.dao.ScheduledTransferDao
 import id.dosa.app.data.local.dao.TransactionDao
@@ -427,4 +429,39 @@ class RoomLedgerRepository(
 
     override suspend fun countActiveScheduledTransfers(): Int =
         scheduledTransferDao.countActive()
+
+    override suspend fun exportBackupSnapshot(): BackupSnapshot =
+        transactionRunner.runInTransaction {
+            BackupSnapshot(
+                wallets = walletDao.getAll().map { it.toDomain() },
+                categories = categoryDao.getAll().map { it.toDomain() },
+                transactions = transactionDao.getAll().map { it.toDomain() },
+                scheduledTransfers = scheduledTransferDao.getAll().map { it.toDomain() },
+            )
+        }
+
+    override suspend fun restoreBackupSnapshot(snapshot: BackupSnapshot) {
+        BackupCodec.validateSnapshot(snapshot)
+        transactionRunner.runInTransaction {
+            // Hapus dengan urutan aman terhadap ForeignKey.RESTRICT
+            transactionDao.deleteAll()
+            scheduledTransferDao.deleteAll()
+            categoryDao.deleteAll()
+            walletDao.deleteAll()
+
+            // Sisip dengan urutan aman (parent -> child) dan mode ABORT
+            if (snapshot.wallets.isNotEmpty()) {
+                walletDao.insertAllStrict(snapshot.wallets.map { it.toEntity() })
+            }
+            if (snapshot.categories.isNotEmpty()) {
+                categoryDao.insertAllStrict(snapshot.categories.map { it.toEntity() })
+            }
+            if (snapshot.transactions.isNotEmpty()) {
+                transactionDao.insertAllStrict(snapshot.transactions.map { it.toEntity() })
+            }
+            if (snapshot.scheduledTransfers.isNotEmpty()) {
+                scheduledTransferDao.insertAllStrict(snapshot.scheduledTransfers.map { it.toEntity() })
+            }
+        }
+    }
 }
