@@ -12,9 +12,12 @@ import id.dosa.app.data.security.DatabasePassphraseManager
 import id.dosa.app.data.security.FileEncryptedBlobStore
 import id.dosa.app.domain.repository.LedgerRepository
 import id.dosa.app.security.AppLockManager
+import id.dosa.app.security.FileAppLockSettingsStore
 
 class AppContainer(application: Application) {
-    val appLockManager: AppLockManager = AppLockManager()
+    val appLockManager: AppLockManager = AppLockManager(
+        settingsStore = FileAppLockSettingsStore(application),
+    )
 
     private val passphraseManager: DatabasePassphraseManager = DatabasePassphraseManager(
         cipher = AndroidKeystoreAesGcmCipher(),

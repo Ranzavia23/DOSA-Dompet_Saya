@@ -73,7 +73,8 @@ private val TopLevelDestinations = listOf(
 @Composable
 fun DosaApp(
     repository: LedgerRepository,
-    onLockApp: () -> Unit,
+    isAppLockEnabled: Boolean,
+    onOpenLockSettings: () -> Unit,
 ) {
     val navController = rememberNavController()
     val visitedRoutes = remember { mutableSetOf<String>() }
@@ -151,13 +152,14 @@ fun DosaApp(
                     val vm: HomeViewModel = viewModel(factory = HomeViewModel.factory(repository))
                     HomeScreen(
                         viewModel = vm,
+                        isAppLockEnabled = isAppLockEnabled,
                         onOpenFullTransactionForm = {
                             navController.navigate(Routes.TRANSACTION_NEW)
                         },
                         onNavigateToWallets = {
                             navigateTopLevel(Routes.WALLETS)
                         },
-                        onLockApp = onLockApp,
+                        onOpenLockSettings = onOpenLockSettings,
                     )
                 }
             }

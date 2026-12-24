@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,19 +31,28 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import id.dosa.app.R
+import id.dosa.app.security.AppLockMethod
 import id.dosa.app.security.AuthAvailability
+import id.dosa.app.security.BiometricAuthHelper
 import id.dosa.app.ui.components.LedgerSurfaceGroup
 import id.dosa.app.ui.theme.LocalDosaColors
 
 @Composable
 fun LockScreen(
+    lockMethod: AppLockMethod,
     availability: AuthAvailability,
+    canFallbackToDeviceCredential: Boolean,
     statusMessage: String?,
     onUnlockClick: () -> Unit,
+    onFallbackDeviceCredentialClick: () -> Unit,
     onOpenSecuritySettings: () -> Unit,
     onRecheckAvailability: () -> Unit,
 ) {
     val extended = LocalDosaColors.current
+    val useDeviceCredentialFallback =
+        lockMethod == AppLockMethod.BIOMETRIC_ONLY &&
+            availability != AuthAvailability.AVAILABLE &&
+            canFallbackToDeviceCredential
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -92,15 +102,15 @@ fun LockScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    val description = when (availability) {
-                        AuthAvailability.AVAILABLE ->
-                            "Verifikasi identitas perangkat untuk membuka catatan dompet."
+                    val description = when {
+                        availability == AuthAvailability.AVAILABLE ->
+                            "Verifikasi menggunakan ${lockMethod.label} untuk membuka catatan dompet."
 
-                        AuthAvailability.NOT_ENROLLED ->
-                            "DOSA memerlukan kunci layar perangkat (sidik jari, wajah, PIN, pola, atau sandi) sebelum data dapat diakses."
+                        useDeviceCredentialFallback ->
+                            "Biometrik saat ini tidak tersedia atau belum terdaftar di perangkat. Kamu tetap dapat membuka DOSA menggunakan Password / PIN HP."
 
-                        AuthAvailability.UNAVAILABLE ->
-                            "Autentikasi perangkat saat ini tidak tersedia. Periksa pengaturan keamanan perangkat lalu coba lagi."
+                        else ->
+                            BiometricAuthHelper.unavailableMessage(lockMethod, availability)
                     }
 
                     Text(
@@ -134,8 +144,8 @@ fun LockScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        when (availability) {
-                            AuthAvailability.AVAILABLE -> {
+                        when {
+                            availability == AuthAvailability.AVAILABLE -> {
                                 Button(
                                     onClick = onUnlockClick,
                                     shape = RoundedCornerShape(12.dp),
@@ -147,7 +157,36 @@ fun LockScreen(
                                 }
                             }
 
-                            AuthAvailability.NOT_ENROLLED -> {
+                            useDeviceCredentialFallback -> {
+                                Button(
+                                    onClick = onFallbackDeviceCredentialClick,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp),
+                                ) {
+                                    Text("Buka dengan Password / PIN HP")
+                                }
+                                OutlinedButton(
+                                    onClick = onOpenSecuritySettings,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp),
+                                ) {
+                                    Text("Buka Pengaturan Keamanan")
+                                }
+                                TextButton(
+                                    onClick = onRecheckAvailability,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp),
+                                ) {
+                                    Text("Periksa Ulang")
+                                }
+                            }
+
+                            availability == AuthAvailability.NOT_ENROLLED -> {
                                 Button(
                                     onClick = onOpenSecuritySettings,
                                     shape = RoundedCornerShape(12.dp),
@@ -168,7 +207,7 @@ fun LockScreen(
                                 }
                             }
 
-                            AuthAvailability.UNAVAILABLE -> {
+                            else -> {
                                 Button(
                                     onClick = onRecheckAvailability,
                                     shape = RoundedCornerShape(12.dp),

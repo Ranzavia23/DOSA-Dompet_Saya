@@ -77,9 +77,10 @@ import id.dosa.app.ui.theme.tabularNumbers
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
+    isAppLockEnabled: Boolean,
     onOpenFullTransactionForm: () -> Unit,
     onNavigateToWallets: () -> Unit,
-    onLockApp: () -> Unit,
+    onOpenLockSettings: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -125,11 +126,21 @@ fun HomeScreen(
                     TextButton(onClick = onOpenFullTransactionForm) {
                         Text("Form Lengkap")
                     }
-                    IconButton(onClick = onLockApp) {
+                    IconButton(onClick = onOpenLockSettings) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_lock),
-                            contentDescription = "Kunci aplikasi",
-                            tint = MaterialTheme.colorScheme.onBackground,
+                            painter = painterResource(
+                                if (isAppLockEnabled) R.drawable.ic_lock else R.drawable.ic_lock_open,
+                            ),
+                            contentDescription = if (isAppLockEnabled) {
+                                "Keamanan kunci aplikasi aktif"
+                            } else {
+                                "Keamanan kunci aplikasi nonaktif"
+                            },
+                            tint = if (isAppLockEnabled) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                             modifier = Modifier.size(22.dp),
                         )
                     }
