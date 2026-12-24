@@ -3,6 +3,7 @@ package id.dosa.app.domain.repository
 import id.dosa.app.domain.model.Category
 import id.dosa.app.domain.model.CategoryType
 import id.dosa.app.domain.model.DailySummary
+import id.dosa.app.domain.model.ScheduledTransfer
 import id.dosa.app.domain.model.Transaction
 import id.dosa.app.domain.model.Wallet
 import id.dosa.app.domain.model.WalletBalance
@@ -46,4 +47,12 @@ interface LedgerRepository {
     suspend fun addTransaction(transaction: Transaction)
     suspend fun updateTransaction(transaction: Transaction)
     suspend fun deleteTransaction(id: String)
+
+    fun observeScheduledTransfers(): Flow<List<ScheduledTransfer>>
+    suspend fun getScheduledTransferById(id: String): ScheduledTransfer?
+    suspend fun createScheduledTransfer(schedule: ScheduledTransfer): ScheduledTransfer
+    suspend fun updateScheduledTransfer(schedule: ScheduledTransfer)
+    suspend fun setScheduledTransferActive(id: String, active: Boolean)
+    suspend fun deleteScheduledTransfer(id: String)
+    suspend fun countActiveScheduledTransfers(): Int
 }

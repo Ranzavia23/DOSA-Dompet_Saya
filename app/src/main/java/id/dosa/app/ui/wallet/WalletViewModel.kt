@@ -19,11 +19,15 @@ data class WalletItemUi(
     val wallet: Wallet,
     val balance: Long,
     val isUsed: Boolean,
+    val hasActiveSchedule: Boolean = false,
+    val hasAnySchedule: Boolean = false,
 )
 
 data class WalletListUiState(
     val activeWallets: List<WalletItemUi> = emptyList(),
     val archivedWallets: List<WalletItemUi> = emptyList(),
+    val activeScheduleCount: Int = 0,
+    val totalScheduleCount: Int = 0,
     val formError: String? = null,
     val actionMessage: String? = null,
 )
@@ -38,13 +42,28 @@ class WalletViewModel(
     val uiState: StateFlow<WalletListUiState> = combine(
         repository.observeWalletBalances(),
         repository.observeTransactions(),
+        repository.observeScheduledTransfers(),
         formError,
         actionMessage,
-    ) { balances, transactions, err, msg ->
+    ) { balances, transactions, schedules, err, msg ->
         val usedWalletIds = buildSet {
             for (tx in transactions) {
                 add(tx.walletId)
                 tx.toWalletId?.let { add(it) }
+            }
+        }
+        val activeScheduleWalletIds = buildSet {
+            for (schedule in schedules) {
+                if (schedule.active) {
+                    add(schedule.fromWalletId)
+                    add(schedule.toWalletId)
+                }
+            }
+        }
+        val anyScheduleWalletIds = buildSet {
+            for (schedule in schedules) {
+                add(schedule.fromWalletId)
+                add(schedule.toWalletId)
             }
         }
         val items = balances.map { item ->
@@ -52,11 +71,15 @@ class WalletViewModel(
                 wallet = item.wallet,
                 balance = item.balance,
                 isUsed = item.wallet.id in usedWalletIds,
+                hasActiveSchedule = item.wallet.id in activeScheduleWalletIds,
+                hasAnySchedule = item.wallet.id in anyScheduleWalletIds,
             )
         }
         WalletListUiState(
             activeWallets = items.filter { !it.wallet.archived },
             archivedWallets = items.filter { it.wallet.archived },
+            activeScheduleCount = schedules.count { it.active },
+            totalScheduleCount = schedules.size,
             formError = err,
             actionMessage = msg,
         )

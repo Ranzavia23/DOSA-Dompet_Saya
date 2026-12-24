@@ -141,6 +141,9 @@ class MainActivity : FragmentActivity() {
                             appContainer.refreshDailyRecapState()
                             showRecapSettingsSheet = true
                         },
+                        onSchedulesChanged = {
+                            appContainer.triggerScheduledTransferProcessing()
+                        },
                     )
 
                     if (showLockSettingsSheet) {

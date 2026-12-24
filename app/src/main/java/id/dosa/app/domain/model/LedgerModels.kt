@@ -57,4 +57,19 @@ data class CategoryBreakdown(
     val items: List<CategoryBreakdownItem>,
 )
 
+data class ScheduledTransfer(
+    val id: String,
+    val name: String? = null,
+    val fromWalletId: String,
+    val toWalletId: String,
+    val amount: Long,
+    val fee: Long = 0L,
+    val frequency: ScheduleFrequency,
+    val nextRunDate: String,
+    val dayOfMonth: Int? = null,
+    val active: Boolean = true,
+    val lastExecutedDate: String? = null,
+    val createdAt: Long,
+)
+
 class DomainValidationException(message: String) : IllegalArgumentException(message)

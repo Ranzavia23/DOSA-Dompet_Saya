@@ -1,6 +1,7 @@
 package id.dosa.app.data.repository
 
 import id.dosa.app.data.local.dao.CategoryDao
+import id.dosa.app.data.local.dao.ScheduledTransferDao
 import id.dosa.app.data.local.dao.TransactionDao
 import id.dosa.app.data.local.dao.WalletDao
 import id.dosa.app.data.local.entity.toDomain
@@ -11,6 +12,8 @@ import id.dosa.app.domain.model.Category
 import id.dosa.app.domain.model.CategoryType
 import id.dosa.app.domain.model.DailySummary
 import id.dosa.app.domain.model.DomainValidationException
+import id.dosa.app.domain.model.ScheduleFrequency
+import id.dosa.app.domain.model.ScheduledTransfer
 import id.dosa.app.domain.model.Transaction
 import id.dosa.app.domain.model.TransactionType
 import id.dosa.app.domain.model.Wallet
@@ -18,6 +21,8 @@ import id.dosa.app.domain.model.WalletBalance
 import id.dosa.app.domain.model.WalletType
 import id.dosa.app.domain.repository.LedgerRepository
 import id.dosa.app.domain.repository.TransactionRunner
+import id.dosa.app.schedule.ScheduledTransferDateCalculator
+import id.dosa.app.schedule.ScheduledTransferValidator
 import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
@@ -28,6 +33,7 @@ class RoomLedgerRepository(
     private val walletDao: WalletDao,
     private val categoryDao: CategoryDao,
     private val transactionDao: TransactionDao,
+    private val scheduledTransferDao: ScheduledTransferDao,
     private val transactionRunner: TransactionRunner,
     private val todayProvider: () -> String = { LocalDate.now().toString() },
     private val nowProvider: () -> Long = { System.currentTimeMillis() },
@@ -138,6 +144,11 @@ class RoomLedgerRepository(
         transactionRunner.runInTransaction {
             walletDao.getById(id)
                 ?: throw DomainValidationException("Dompet tidak ditemukan")
+            if (archived && scheduledTransferDao.countActiveByWalletId(id) > 0) {
+                throw DomainValidationException(
+                    "Dompet masih dipakai jadwal transfer aktif. Nonaktifkan atau hapus jadwal terkait terlebih dahulu",
+                )
+            }
             walletDao.setArchived(id, archived)
         }
     }
@@ -149,12 +160,17 @@ class RoomLedgerRepository(
             if (transactionDao.countByWalletId(id) > 0) {
                 throw DomainValidationException("Dompet sudah dipakai transaksi dan hanya bisa diarsipkan")
             }
+            if (scheduledTransferDao.countAnyByWalletId(id) > 0) {
+                throw DomainValidationException(
+                    "Dompet masih dipakai jadwal transfer. Hapus jadwal terkait terlebih dahulu",
+                )
+            }
             walletDao.deleteById(id)
         }
     }
 
     override suspend fun isWalletUsed(id: String): Boolean =
-        transactionDao.countByWalletId(id) > 0
+        transactionDao.countByWalletId(id) > 0 || scheduledTransferDao.countAnyByWalletId(id) > 0
 
     override suspend fun createCategory(name: String, type: CategoryType): Category {
         val cleanName = name.trim()
@@ -277,4 +293,138 @@ class RoomLedgerRepository(
     override suspend fun deleteTransaction(id: String) {
         transactionDao.deleteById(id)
     }
+
+    override fun observeScheduledTransfers(): Flow<List<ScheduledTransfer>> =
+        scheduledTransferDao.observeAll().map { entities -> entities.map { it.toDomain() } }
+
+    override suspend fun getScheduledTransferById(id: String): ScheduledTransfer? =
+        scheduledTransferDao.getById(id)?.toDomain()
+
+    override suspend fun createScheduledTransfer(schedule: ScheduledTransfer): ScheduledTransfer {
+        TransactionValidator.validateDate(schedule.nextRunDate)
+        val parsedNextRun = LocalDate.parse(schedule.nextRunDate)
+        val normalizedDayOfMonth = when (schedule.frequency) {
+            ScheduleFrequency.MONTHLY -> schedule.dayOfMonth ?: parsedNextRun.dayOfMonth
+            ScheduleFrequency.DAILY,
+            ScheduleFrequency.WEEKLY,
+            -> null
+        }
+        val normalized = schedule.copy(
+            id = schedule.id.ifBlank { UUID.randomUUID().toString() },
+            name = schedule.name?.trim()?.ifBlank { null },
+            dayOfMonth = normalizedDayOfMonth,
+            createdAt = if (schedule.createdAt > 0L) schedule.createdAt else nowProvider(),
+        )
+
+        return transactionRunner.runInTransaction {
+            val fromWallet = walletDao.getById(normalized.fromWalletId)?.toDomain()
+            val toWallet = walletDao.getById(normalized.toWalletId)?.toDomain()
+            ScheduledTransferValidator.validate(
+                schedule = normalized,
+                fromWallet = fromWallet,
+                toWallet = toWallet,
+                requireActiveWallets = true,
+            )
+            scheduledTransferDao.insert(normalized.toEntity())
+            normalized
+        }
+    }
+
+    override suspend fun updateScheduledTransfer(schedule: ScheduledTransfer) {
+        TransactionValidator.validateDate(schedule.nextRunDate)
+        val parsedNextRun = LocalDate.parse(schedule.nextRunDate)
+        transactionRunner.runInTransaction {
+            val existing = scheduledTransferDao.getById(schedule.id)?.toDomain()
+                ?: throw DomainValidationException("Jadwal transfer tidak ditemukan")
+            val normalizedDayOfMonth = when (schedule.frequency) {
+                ScheduleFrequency.MONTHLY -> {
+                    if (schedule.nextRunDate != existing.nextRunDate ||
+                        existing.frequency != ScheduleFrequency.MONTHLY
+                    ) {
+                        parsedNextRun.dayOfMonth
+                    } else {
+                        schedule.dayOfMonth ?: existing.dayOfMonth ?: parsedNextRun.dayOfMonth
+                    }
+                }
+
+                ScheduleFrequency.DAILY,
+                ScheduleFrequency.WEEKLY,
+                -> null
+            }
+            val normalized = schedule.copy(
+                name = schedule.name?.trim()?.ifBlank { null },
+                dayOfMonth = normalizedDayOfMonth,
+                lastExecutedDate = existing.lastExecutedDate,
+                createdAt = existing.createdAt,
+            )
+            val fromWallet = walletDao.getById(normalized.fromWalletId)?.toDomain()
+            val toWallet = walletDao.getById(normalized.toWalletId)?.toDomain()
+            val walletsChanged = normalized.fromWalletId != existing.fromWalletId ||
+                normalized.toWalletId != existing.toWalletId
+            ScheduledTransferValidator.validate(
+                schedule = normalized,
+                fromWallet = fromWallet,
+                toWallet = toWallet,
+                requireActiveWallets = normalized.active || walletsChanged,
+            )
+            scheduledTransferDao.update(normalized.toEntity())
+        }
+    }
+
+    override suspend fun setScheduledTransferActive(id: String, active: Boolean) {
+        transactionRunner.runInTransaction {
+            val existing = scheduledTransferDao.getById(id)?.toDomain()
+                ?: throw DomainValidationException("Jadwal transfer tidak ditemukan")
+            if (!active) {
+                if (existing.active) {
+                    scheduledTransferDao.update(existing.copy(active = false).toEntity())
+                }
+                return@runInTransaction
+            }
+
+            val fromWallet = walletDao.getById(existing.fromWalletId)?.toDomain()
+            val toWallet = walletDao.getById(existing.toWalletId)?.toDomain()
+            ScheduledTransferValidator.validate(
+                schedule = existing.copy(active = true),
+                fromWallet = fromWallet,
+                toWallet = toWallet,
+                requireActiveWallets = true,
+            )
+
+            if (existing.active) {
+                return@runInTransaction
+            }
+
+            val todayStr = todayProvider()
+            val today = LocalDate.parse(todayStr)
+            val currentNext = LocalDate.parse(existing.nextRunDate)
+            val resolvedNextRunDate = if (
+                currentNext.isBefore(today) ||
+                (currentNext == today && existing.lastExecutedDate == todayStr)
+            ) {
+                ScheduledTransferDateCalculator.computeNextFutureRunDate(
+                    scheduledRunDate = currentNext,
+                    today = today,
+                    frequency = existing.frequency,
+                    anchorDayOfMonth = existing.dayOfMonth,
+                ).nextRunDate.toString()
+            } else {
+                existing.nextRunDate
+            }
+
+            scheduledTransferDao.update(
+                existing.copy(
+                    active = true,
+                    nextRunDate = resolvedNextRunDate,
+                ).toEntity(),
+            )
+        }
+    }
+
+    override suspend fun deleteScheduledTransfer(id: String) {
+        scheduledTransferDao.deleteById(id)
+    }
+
+    override suspend fun countActiveScheduledTransfers(): Int =
+        scheduledTransferDao.countActive()
 }

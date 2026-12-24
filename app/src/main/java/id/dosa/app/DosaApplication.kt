@@ -18,19 +18,29 @@ import id.dosa.app.recap.DailyRecapState
 import id.dosa.app.recap.DailyRecapStateStore
 import id.dosa.app.recap.DailyRecapTargetDay
 import id.dosa.app.recap.FileDailyRecapStateStore
+import id.dosa.app.schedule.ScheduledTransferExecutor
+import id.dosa.app.schedule.ScheduledTransferNotifier
+import id.dosa.app.schedule.ScheduledTransferScheduler
 import id.dosa.app.security.AppLockManager
 import id.dosa.app.security.FileAppLockSettingsStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 class AppContainer(private val application: Application) {
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     val appLockManager: AppLockManager = AppLockManager(
         settingsStore = FileAppLockSettingsStore(application),
     )
 
     val dailyRecapStateStore: DailyRecapStateStore = FileDailyRecapStateStore(application)
     val dailyRecapNotifier: DailyRecapNotifier = DailyRecapNotifier(application)
+    val scheduledTransferNotifier: ScheduledTransferNotifier = ScheduledTransferNotifier(application)
 
     private val _dailyRecapState = MutableStateFlow(dailyRecapStateStore.load())
     val dailyRecapState: StateFlow<DailyRecapState> = _dailyRecapState.asStateFlow()
@@ -52,7 +62,18 @@ class AppContainer(private val application: Application) {
             walletDao = database.walletDao(),
             categoryDao = database.categoryDao(),
             transactionDao = database.transactionDao(),
+            scheduledTransferDao = database.scheduledTransferDao(),
             transactionRunner = RoomTransactionRunner(database),
+        )
+    }
+
+    val scheduledTransferExecutor: ScheduledTransferExecutor by lazy {
+        ScheduledTransferExecutor(
+            walletDao = database.walletDao(),
+            transactionDao = database.transactionDao(),
+            scheduledTransferDao = database.scheduledTransferDao(),
+            transactionRunner = RoomTransactionRunner(database),
+            eventNotifier = { event -> scheduledTransferNotifier.notify(event) },
         )
     }
 
@@ -93,6 +114,24 @@ class AppContainer(private val application: Application) {
     fun refreshDailyRecapState() {
         _dailyRecapState.value = dailyRecapStateStore.load()
     }
+
+    suspend fun syncScheduledTransferWork() {
+        val activeCount = ledgerRepository.countActiveScheduledTransfers()
+        if (activeCount > 0) {
+            ScheduledTransferScheduler.scheduleNext(application)
+        } else {
+            ScheduledTransferScheduler.cancelAll(application)
+        }
+    }
+
+    fun triggerScheduledTransferProcessing() {
+        applicationScope.launch {
+            runCatching {
+                scheduledTransferExecutor.processDueSchedules()
+                syncScheduledTransferWork()
+            }
+        }
+    }
 }
 
 class DosaApplication : Application() {
@@ -103,14 +142,17 @@ class DosaApplication : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.dailyRecapNotifier.ensureChannel()
+        container.scheduledTransferNotifier.ensureChannel()
         val initialRecap = container.dailyRecapStateStore.load()
         if (initialRecap.enabled) {
             DailyRecapScheduler.scheduleNext(this, initialRecap)
         }
+        container.triggerScheduledTransferProcessing()
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
                 override fun onStart(owner: LifecycleOwner) {
                     container.appLockManager.onAppForegrounded()
+                    container.triggerScheduledTransferProcessing()
                 }
 
                 override fun onStop(owner: LifecycleOwner) {

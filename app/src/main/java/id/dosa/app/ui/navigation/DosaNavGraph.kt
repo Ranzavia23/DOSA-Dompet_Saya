@@ -32,6 +32,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import id.dosa.app.R
+import id.dosa.app.domain.model.WalletType
 import id.dosa.app.domain.repository.LedgerRepository
 import id.dosa.app.ui.category.CategoryListScreen
 import id.dosa.app.ui.category.CategoryViewModel
@@ -40,6 +41,10 @@ import id.dosa.app.ui.history.HistoryScreen
 import id.dosa.app.ui.history.HistoryViewModel
 import id.dosa.app.ui.home.HomeScreen
 import id.dosa.app.ui.home.HomeViewModel
+import id.dosa.app.ui.schedule.ScheduledTransferFormScreen
+import id.dosa.app.ui.schedule.ScheduledTransferFormViewModel
+import id.dosa.app.ui.schedule.ScheduledTransferListScreen
+import id.dosa.app.ui.schedule.ScheduledTransferViewModel
 import id.dosa.app.ui.theme.LocalDosaColors
 import id.dosa.app.ui.transaction.TransactionFormScreen
 import id.dosa.app.ui.transaction.TransactionFormViewModel
@@ -53,8 +58,21 @@ private object Routes {
     const val CATEGORIES = "categories"
     const val TRANSACTION_NEW = "transaction/new"
     const val TRANSACTION_EDIT = "transaction/{transactionId}"
+    const val SCHEDULES = "schedules"
+    const val SCHEDULE_NEW = "schedule/new?fromWalletId={fromWalletId}&toWalletId={toWalletId}"
+    const val SCHEDULE_EDIT = "schedule/edit/{scheduleId}"
 
     fun editTransaction(id: String): String = "transaction/$id"
+
+    fun newSchedule(fromWalletId: String? = null, toWalletId: String? = null): String {
+        val params = buildList {
+            if (!fromWalletId.isNullOrBlank()) add("fromWalletId=$fromWalletId")
+            if (!toWalletId.isNullOrBlank()) add("toWalletId=$toWalletId")
+        }
+        return if (params.isEmpty()) "schedule/new" else "schedule/new?${params.joinToString("&")}"
+    }
+
+    fun editSchedule(id: String): String = "schedule/edit/$id"
 }
 
 private data class TopLevelDestination(
@@ -77,6 +95,7 @@ fun DosaApp(
     isDailyRecapReady: Boolean,
     onOpenLockSettings: () -> Unit,
     onOpenRecapSettings: () -> Unit,
+    onSchedulesChanged: () -> Unit,
 ) {
     val navController = rememberNavController()
     val visitedRoutes = remember { mutableSetOf<String>() }
@@ -186,7 +205,20 @@ fun DosaApp(
             composable(Routes.WALLETS) {
                 FirstVisitWipeIn(routeKey = Routes.WALLETS, visitedRoutes = visitedRoutes) {
                     val vm: WalletViewModel = viewModel(factory = WalletViewModel.factory(repository))
-                    WalletListScreen(viewModel = vm)
+                    WalletListScreen(
+                        viewModel = vm,
+                        onOpenScheduledTransfers = {
+                            navController.navigate(Routes.SCHEDULES)
+                        },
+                        onQuickScheduleWallet = { wallet ->
+                            val route = if (wallet.type == WalletType.SAVINGS) {
+                                Routes.newSchedule(toWalletId = wallet.id)
+                            } else {
+                                Routes.newSchedule(fromWalletId = wallet.id)
+                            }
+                            navController.navigate(route)
+                        },
+                    )
                 }
             }
 
@@ -216,6 +248,75 @@ fun DosaApp(
                     factory = TransactionFormViewModel.factory(repository, transactionId = txId),
                 )
                 TransactionFormScreen(
+                    viewModel = vm,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            composable(Routes.SCHEDULES) {
+                val vm: ScheduledTransferViewModel = viewModel(
+                    factory = ScheduledTransferViewModel.factory(
+                        repository = repository,
+                        onSchedulesChanged = onSchedulesChanged,
+                    ),
+                )
+                ScheduledTransferListScreen(
+                    viewModel = vm,
+                    onBack = { navController.popBackStack() },
+                    onAddSchedule = { navController.navigate(Routes.newSchedule()) },
+                    onEditSchedule = { scheduleId ->
+                        navController.navigate(Routes.editSchedule(scheduleId))
+                    },
+                )
+            }
+
+            composable(
+                route = Routes.SCHEDULE_NEW,
+                arguments = listOf(
+                    navArgument("fromWalletId") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                    navArgument("toWalletId") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) { entry ->
+                val fromWalletId = entry.arguments?.getString("fromWalletId")
+                val toWalletId = entry.arguments?.getString("toWalletId")
+                val vm: ScheduledTransferFormViewModel = viewModel(
+                    factory = ScheduledTransferFormViewModel.factory(
+                        repository = repository,
+                        scheduleId = null,
+                        initialFromWalletId = fromWalletId,
+                        initialToWalletId = toWalletId,
+                        onSchedulesChanged = onSchedulesChanged,
+                    ),
+                )
+                ScheduledTransferFormScreen(
+                    viewModel = vm,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            composable(
+                route = Routes.SCHEDULE_EDIT,
+                arguments = listOf(navArgument("scheduleId") { type = NavType.StringType }),
+            ) { entry ->
+                val scheduleId = entry.arguments?.getString("scheduleId")
+                val vm: ScheduledTransferFormViewModel = viewModel(
+                    factory = ScheduledTransferFormViewModel.factory(
+                        repository = repository,
+                        scheduleId = scheduleId,
+                        initialFromWalletId = null,
+                        initialToWalletId = null,
+                        onSchedulesChanged = onSchedulesChanged,
+                    ),
+                )
+                ScheduledTransferFormScreen(
                     viewModel = vm,
                     onBack = { navController.popBackStack() },
                 )

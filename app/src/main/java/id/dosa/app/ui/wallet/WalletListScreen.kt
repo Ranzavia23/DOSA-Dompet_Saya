@@ -1,5 +1,6 @@
 package id.dosa.app.ui.wallet
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,10 +45,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.dosa.app.R
 import id.dosa.app.domain.logic.RupiahFormatter
 import id.dosa.app.domain.model.Wallet
 import id.dosa.app.domain.model.WalletType
@@ -62,6 +66,8 @@ import id.dosa.app.ui.theme.tabularNumbers
 @Composable
 fun WalletListScreen(
     viewModel: WalletViewModel,
+    onOpenScheduledTransfers: () -> Unit,
+    onQuickScheduleWallet: (Wallet) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -119,6 +125,14 @@ fun WalletListScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            item(key = "scheduled_transfers_entry") {
+                ScheduledTransferEntryCard(
+                    activeCount = state.activeScheduleCount,
+                    totalCount = state.totalScheduleCount,
+                    onClick = onOpenScheduledTransfers,
+                )
+            }
+
             item(key = "active_wallets") {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -138,15 +152,24 @@ fun WalletListScreen(
                             },
                         )
                     } else {
+                        val canQuickSchedule = state.activeWallets.size >= 2
                         LedgerSurfaceGroup {
                             state.activeWallets.forEachIndexed { index, item ->
                                 WalletManageRow(
                                     item = item,
+                                    canQuickSchedule = canQuickSchedule,
+                                    onQuickSchedule = { onQuickScheduleWallet(item.wallet) },
                                     onEdit = {
                                         viewModel.clearFormError()
                                         editingWallet = item.wallet
                                     },
-                                    onToggleArchive = { pendingArchiveItem = item },
+                                    onToggleArchive = {
+                                        if (item.hasActiveSchedule) {
+                                            viewModel.setArchived(item.wallet.id, archived = true)
+                                        } else {
+                                            pendingArchiveItem = item
+                                        }
+                                    },
                                     onDelete = { pendingDeleteItem = item },
                                 )
                                 if (index < state.activeWallets.lastIndex) {
@@ -174,6 +197,8 @@ fun WalletListScreen(
                             state.archivedWallets.forEachIndexed { index, item ->
                                 WalletManageRow(
                                     item = item,
+                                    canQuickSchedule = false,
+                                    onQuickSchedule = {},
                                     onEdit = {
                                         viewModel.clearFormError()
                                         editingWallet = item.wallet
@@ -279,12 +304,82 @@ fun WalletListScreen(
 }
 
 @Composable
+private fun ScheduledTransferEntryCard(
+    activeCount: Int,
+    totalCount: Int,
+    onClick: () -> Unit,
+) {
+    val subtitle = when {
+        activeCount > 0 -> "$activeCount jadwal aktif"
+        totalCount > 0 -> "$totalCount jadwal tersimpan (dijeda)"
+        else -> "Atur transfer rutin atau tabungan otomatis"
+    }
+
+    LedgerSurfaceGroup {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 60.dp)
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = "Buka daftar transfer terjadwal",
+                    onClick = onClick,
+                )
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_schedule),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Transfer Terjadwal",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = "Kelola",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun WalletManageRow(
     item: WalletItemUi,
+    canQuickSchedule: Boolean,
+    onQuickSchedule: () -> Unit,
     onEdit: () -> Unit,
     onToggleArchive: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val statusNote = when {
+        item.hasActiveSchedule ->
+            "Terikat jadwal transfer aktif (nonaktifkan jadwal dulu untuk mengarsipkan)"
+        item.isUsed && item.hasAnySchedule ->
+            "Dipakai transaksi dan jadwal transfer"
+        item.hasAnySchedule ->
+            "Dipakai jadwal transfer nonaktif (hapus jadwal dulu untuk menghapus dompet)"
+        item.isUsed ->
+            "Sudah dipakai transaksi (hanya bisa diarsipkan)"
+        else -> null
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -329,26 +424,31 @@ private fun WalletManageRow(
             )
         }
 
-        if (item.isUsed) {
+        if (statusNote != null) {
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Sudah dipakai transaksi (hanya bisa diarsipkan)",
+                text = statusNote,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
         ) {
+            if (!item.wallet.archived && canQuickSchedule) {
+                TextButton(onClick = onQuickSchedule) {
+                    Text("Jadwalkan")
+                }
+            }
             TextButton(onClick = onEdit) {
                 Text("Edit")
             }
             TextButton(onClick = onToggleArchive) {
                 Text(if (item.wallet.archived) "Aktifkan" else "Arsipkan")
             }
-            if (!item.isUsed) {
+            if (!item.isUsed && !item.hasAnySchedule) {
                 TextButton(onClick = onDelete) {
                     Text("Hapus", color = MaterialTheme.colorScheme.error)
                 }

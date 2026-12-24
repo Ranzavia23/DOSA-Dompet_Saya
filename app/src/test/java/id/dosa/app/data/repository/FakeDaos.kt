@@ -1,9 +1,11 @@
 package id.dosa.app.data.repository
 
 import id.dosa.app.data.local.dao.CategoryDao
+import id.dosa.app.data.local.dao.ScheduledTransferDao
 import id.dosa.app.data.local.dao.TransactionDao
 import id.dosa.app.data.local.dao.WalletDao
 import id.dosa.app.data.local.entity.CategoryEntity
+import id.dosa.app.data.local.entity.ScheduledTransferEntity
 import id.dosa.app.data.local.entity.TransactionEntity
 import id.dosa.app.data.local.entity.WalletEntity
 import id.dosa.app.domain.model.TransactionType
@@ -106,6 +108,9 @@ class FakeTransactionDao : TransactionDao {
         list.sortedWith(compareByDescending<TransactionEntity> { it.date }.thenByDescending { it.createdAt })
     }
 
+    override suspend fun getAll(): List<TransactionEntity> =
+        items.value.sortedWith(compareByDescending<TransactionEntity> { it.date }.thenByDescending { it.createdAt })
+
     override fun observeByDate(date: String): Flow<List<TransactionEntity>> = items.map { list ->
         list.filter { it.date == date }.sortedByDescending { it.createdAt }
     }
@@ -140,4 +145,45 @@ class FakeTransactionDao : TransactionDao {
                 it.walletId == walletId &&
                 it.id != excludeTransactionId
         }
+}
+
+class FakeScheduledTransferDao : ScheduledTransferDao {
+    private val items = MutableStateFlow<List<ScheduledTransferEntity>>(emptyList())
+
+    override fun observeAll(): Flow<List<ScheduledTransferEntity>> = items.map { list ->
+        list.sortedWith(
+            compareByDescending<ScheduledTransferEntity> { it.active }
+                .thenBy { it.nextRunDate }
+                .thenByDescending { it.createdAt },
+        )
+    }
+
+    override suspend fun getDueActive(today: String): List<ScheduledTransferEntity> =
+        items.value
+            .filter { it.active && it.nextRunDate <= today }
+            .sortedWith(compareBy<ScheduledTransferEntity> { it.nextRunDate }.thenBy { it.createdAt })
+
+    override suspend fun getById(id: String): ScheduledTransferEntity? =
+        items.value.find { it.id == id }
+
+    override suspend fun insert(schedule: ScheduledTransferEntity) {
+        require(items.value.none { it.id == schedule.id }) { "Duplicate schedule id" }
+        items.value = items.value + schedule
+    }
+
+    override suspend fun update(schedule: ScheduledTransferEntity) {
+        items.value = items.value.map { if (it.id == schedule.id) schedule else it }
+    }
+
+    override suspend fun deleteById(id: String) {
+        items.value = items.value.filterNot { it.id == id }
+    }
+
+    override suspend fun countActive(): Int = items.value.count { it.active }
+
+    override suspend fun countActiveByWalletId(walletId: String): Int =
+        items.value.count { it.active && (it.fromWalletId == walletId || it.toWalletId == walletId) }
+
+    override suspend fun countAnyByWalletId(walletId: String): Int =
+        items.value.count { it.fromWalletId == walletId || it.toWalletId == walletId }
 }

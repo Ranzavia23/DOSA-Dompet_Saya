@@ -6,6 +6,8 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import id.dosa.app.domain.model.Category
 import id.dosa.app.domain.model.CategoryType
+import id.dosa.app.domain.model.ScheduleFrequency
+import id.dosa.app.domain.model.ScheduledTransfer
 import id.dosa.app.domain.model.Transaction
 import id.dosa.app.domain.model.TransactionType
 import id.dosa.app.domain.model.Wallet
@@ -69,6 +71,43 @@ data class TransactionEntity(
     val note: String? = null,
 )
 
+@Entity(
+    tableName = "scheduled_transfers",
+    foreignKeys = [
+        ForeignKey(
+            entity = WalletEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["fromWalletId"],
+            onDelete = ForeignKey.RESTRICT,
+        ),
+        ForeignKey(
+            entity = WalletEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["toWalletId"],
+            onDelete = ForeignKey.RESTRICT,
+        ),
+    ],
+    indices = [
+        Index(value = ["fromWalletId"]),
+        Index(value = ["toWalletId"]),
+        Index(value = ["active", "nextRunDate"]),
+    ],
+)
+data class ScheduledTransferEntity(
+    @PrimaryKey val id: String,
+    val name: String? = null,
+    val fromWalletId: String,
+    val toWalletId: String,
+    val amount: Long,
+    val fee: Long = 0L,
+    val frequency: ScheduleFrequency,
+    val nextRunDate: String,
+    val dayOfMonth: Int? = null,
+    val active: Boolean = true,
+    val lastExecutedDate: String? = null,
+    val createdAt: Long,
+)
+
 fun WalletEntity.toDomain(): Wallet = Wallet(
     id = id,
     name = name,
@@ -121,4 +160,34 @@ fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
     date = date,
     createdAt = createdAt,
     note = note,
+)
+
+fun ScheduledTransferEntity.toDomain(): ScheduledTransfer = ScheduledTransfer(
+    id = id,
+    name = name,
+    fromWalletId = fromWalletId,
+    toWalletId = toWalletId,
+    amount = amount,
+    fee = fee,
+    frequency = frequency,
+    nextRunDate = nextRunDate,
+    dayOfMonth = dayOfMonth,
+    active = active,
+    lastExecutedDate = lastExecutedDate,
+    createdAt = createdAt,
+)
+
+fun ScheduledTransfer.toEntity(): ScheduledTransferEntity = ScheduledTransferEntity(
+    id = id,
+    name = name,
+    fromWalletId = fromWalletId,
+    toWalletId = toWalletId,
+    amount = amount,
+    fee = fee,
+    frequency = frequency,
+    nextRunDate = nextRunDate,
+    dayOfMonth = dayOfMonth,
+    active = active,
+    lastExecutedDate = lastExecutedDate,
+    createdAt = createdAt,
 )

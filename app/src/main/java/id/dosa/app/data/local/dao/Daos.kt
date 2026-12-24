@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import id.dosa.app.data.local.entity.CategoryEntity
+import id.dosa.app.data.local.entity.ScheduledTransferEntity
 import id.dosa.app.data.local.entity.TransactionEntity
 import id.dosa.app.data.local.entity.WalletEntity
 import kotlinx.coroutines.flow.Flow
@@ -75,6 +76,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions ORDER BY date DESC, createdAt DESC")
     fun observeAll(): Flow<List<TransactionEntity>>
 
+    @Query("SELECT * FROM transactions ORDER BY date DESC, createdAt DESC")
+    suspend fun getAll(): List<TransactionEntity>
+
     @Query("SELECT * FROM transactions WHERE date = :date ORDER BY createdAt DESC")
     fun observeByDate(date: String): Flow<List<TransactionEntity>>
 
@@ -104,4 +108,34 @@ interface TransactionDao {
             "WHERE type = 'OPENING' AND walletId = :walletId AND id != :excludeTransactionId",
     )
     suspend fun countOpeningForWallet(walletId: String, excludeTransactionId: String): Int
+}
+
+@Dao
+interface ScheduledTransferDao {
+    @Query("SELECT * FROM scheduled_transfers ORDER BY active DESC, nextRunDate ASC, createdAt DESC")
+    fun observeAll(): Flow<List<ScheduledTransferEntity>>
+
+    @Query("SELECT * FROM scheduled_transfers WHERE active = 1 AND nextRunDate <= :today ORDER BY nextRunDate ASC, createdAt ASC")
+    suspend fun getDueActive(today: String): List<ScheduledTransferEntity>
+
+    @Query("SELECT * FROM scheduled_transfers WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): ScheduledTransferEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(schedule: ScheduledTransferEntity)
+
+    @Update
+    suspend fun update(schedule: ScheduledTransferEntity)
+
+    @Query("DELETE FROM scheduled_transfers WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("SELECT COUNT(*) FROM scheduled_transfers WHERE active = 1")
+    suspend fun countActive(): Int
+
+    @Query("SELECT COUNT(*) FROM scheduled_transfers WHERE active = 1 AND (fromWalletId = :walletId OR toWalletId = :walletId)")
+    suspend fun countActiveByWalletId(walletId: String): Int
+
+    @Query("SELECT COUNT(*) FROM scheduled_transfers WHERE fromWalletId = :walletId OR toWalletId = :walletId")
+    suspend fun countAnyByWalletId(walletId: String): Int
 }
