@@ -1,0 +1,140 @@
+package id.dosa.app.data.repository
+
+import id.dosa.app.data.local.dao.CategoryDao
+import id.dosa.app.data.local.dao.TransactionDao
+import id.dosa.app.data.local.dao.WalletDao
+import id.dosa.app.data.local.entity.CategoryEntity
+import id.dosa.app.data.local.entity.TransactionEntity
+import id.dosa.app.data.local.entity.WalletEntity
+import id.dosa.app.domain.model.TransactionType
+import id.dosa.app.domain.repository.TransactionRunner
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+
+class FakeTransactionRunner : TransactionRunner {
+    var transactionCount: Int = 0
+        private set
+
+    override suspend fun <R> runInTransaction(block: suspend () -> R): R {
+        transactionCount += 1
+        return block()
+    }
+}
+
+class FakeWalletDao : WalletDao {
+    private val items = MutableStateFlow<List<WalletEntity>>(emptyList())
+
+    override fun observeAll(): Flow<List<WalletEntity>> = items.map { list ->
+        list.sortedWith(compareBy<WalletEntity> { it.archived }.thenBy { it.name.lowercase() })
+    }
+
+    override suspend fun getAll(): List<WalletEntity> =
+        items.value.sortedWith(compareBy<WalletEntity> { it.archived }.thenBy { it.name.lowercase() })
+
+    override suspend fun getById(id: String): WalletEntity? = items.value.find { it.id == id }
+
+    override suspend fun insert(wallet: WalletEntity) {
+        require(items.value.none { it.id == wallet.id }) { "Duplicate wallet id" }
+        items.value = items.value + wallet
+    }
+
+    override suspend fun insertAll(wallets: List<WalletEntity>) {
+        val existingIds = items.value.map { it.id }.toSet()
+        items.value = items.value + wallets.filterNot { it.id in existingIds }
+    }
+
+    override suspend fun update(wallet: WalletEntity) {
+        items.value = items.value.map { if (it.id == wallet.id) wallet else it }
+    }
+
+    override suspend fun setArchived(id: String, archived: Boolean) {
+        items.value = items.value.map { if (it.id == id) it.copy(archived = archived) else it }
+    }
+
+    override suspend fun deleteById(id: String) {
+        items.value = items.value.filterNot { it.id == id }
+    }
+
+    override suspend fun count(): Int = items.value.size
+}
+
+class FakeCategoryDao : CategoryDao {
+    private val items = MutableStateFlow<List<CategoryEntity>>(emptyList())
+
+    override fun observeAll(): Flow<List<CategoryEntity>> = items.map { list ->
+        list.sortedWith(
+            compareBy<CategoryEntity> { it.archived }
+                .thenBy { it.type.name }
+                .thenBy { it.name.lowercase() },
+        )
+    }
+
+    override suspend fun getAll(): List<CategoryEntity> = items.value
+
+    override suspend fun getById(id: String): CategoryEntity? = items.value.find { it.id == id }
+
+    override suspend fun insert(category: CategoryEntity) {
+        require(items.value.none { it.id == category.id }) { "Duplicate category id" }
+        items.value = items.value + category
+    }
+
+    override suspend fun insertAll(categories: List<CategoryEntity>) {
+        val existingIds = items.value.map { it.id }.toSet()
+        items.value = items.value + categories.filterNot { it.id in existingIds }
+    }
+
+    override suspend fun update(category: CategoryEntity) {
+        items.value = items.value.map { if (it.id == category.id) category else it }
+    }
+
+    override suspend fun setArchived(id: String, archived: Boolean) {
+        items.value = items.value.map { if (it.id == id) it.copy(archived = archived) else it }
+    }
+
+    override suspend fun deleteById(id: String) {
+        items.value = items.value.filterNot { it.id == id }
+    }
+
+    override suspend fun count(): Int = items.value.size
+}
+
+class FakeTransactionDao : TransactionDao {
+    private val items = MutableStateFlow<List<TransactionEntity>>(emptyList())
+
+    override fun observeAll(): Flow<List<TransactionEntity>> = items.map { list ->
+        list.sortedWith(compareByDescending<TransactionEntity> { it.date }.thenByDescending { it.createdAt })
+    }
+
+    override fun observeByDate(date: String): Flow<List<TransactionEntity>> = items.map { list ->
+        list.filter { it.date == date }.sortedByDescending { it.createdAt }
+    }
+
+    override suspend fun getById(id: String): TransactionEntity? = items.value.find { it.id == id }
+
+    override suspend fun insert(transaction: TransactionEntity) {
+        require(items.value.none { it.id == transaction.id }) { "Duplicate transaction id" }
+        items.value = items.value + transaction
+    }
+
+    override suspend fun update(transaction: TransactionEntity) {
+        items.value = items.value.map { if (it.id == transaction.id) transaction else it }
+    }
+
+    override suspend fun deleteById(id: String) {
+        items.value = items.value.filterNot { it.id == id }
+    }
+
+    override suspend fun countByWalletId(walletId: String): Int =
+        items.value.count { it.walletId == walletId || it.toWalletId == walletId }
+
+    override suspend fun countByCategoryId(categoryId: String): Int =
+        items.value.count { it.categoryId == categoryId }
+
+    override suspend fun countOpeningForWallet(walletId: String, excludeTransactionId: String): Int =
+        items.value.count {
+            it.type == TransactionType.OPENING &&
+                it.walletId == walletId &&
+                it.id != excludeTransactionId
+        }
+}
