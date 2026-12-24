@@ -35,4 +35,20 @@ class RupiahFormatterTest {
         assertEquals(-15_000L, RupiahFormatter.parseInput("-15.000", allowNegative = true))
         assertNull(RupiahFormatter.parseInput("abc"))
     }
+
+    @Test
+    fun formatPercentage_usesBigIntegerWithoutOverflowAndHandlesEdgeCases() {
+        assertEquals("0%", RupiahFormatter.formatPercentage(0L, 100_000L))
+        assertEquals("0%", RupiahFormatter.formatPercentage(50_000L, 0L))
+        assertEquals("100%", RupiahFormatter.formatPercentage(100_000L, 100_000L))
+        assertEquals("50%", RupiahFormatter.formatPercentage(50_000L, 100_000L))
+        assertEquals("33,3%", RupiahFormatter.formatPercentage(1L, 3L))
+        assertEquals("66,7%", RupiahFormatter.formatPercentage(2L, 3L))
+        assertEquals("<0,1%", RupiahFormatter.formatPercentage(1L, 100_000L))
+
+        // Angka sangat besar yang akan overflow jika memakai perkalian Long biasa (part * 1000L)
+        val hugeTotal = 6_000_000_000_000_000_000L
+        val hugePart = 1_500_000_000_000_000_000L
+        assertEquals("25%", RupiahFormatter.formatPercentage(hugePart, hugeTotal))
+    }
 }

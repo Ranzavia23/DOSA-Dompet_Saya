@@ -11,15 +11,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -29,6 +28,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +41,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.dosa.app.domain.model.CategoryType
 import id.dosa.app.ui.components.ConfirmActionDialog
+import id.dosa.app.ui.components.EmptyStateSection
+import id.dosa.app.ui.components.LedgerSurfaceGroup
+import id.dosa.app.ui.components.SegmentedControl
+import id.dosa.app.ui.theme.LocalDosaColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,6 +53,7 @@ fun CategoryListScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val extended = LocalDosaColors.current
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<CategoryItemUi?>(null) }
@@ -64,8 +69,20 @@ fun CategoryListScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(title = { Text("Kategori") })
+            TopAppBar(
+                title = {
+                    Text(
+                        text = "Kategori",
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground,
+                ),
+            )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
@@ -74,6 +91,9 @@ fun CategoryListScreen(
                     viewModel.clearFormError()
                     showCreateDialog = true
                 },
+                shape = RoundedCornerShape(14.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Tambah kategori")
             }
@@ -83,77 +103,93 @@ fun CategoryListScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item(key = "type_tabs") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = state.selectedType == CategoryType.EXPENSE,
-                        onClick = { viewModel.selectType(CategoryType.EXPENSE) },
-                        label = { Text("Pengeluaran") },
-                    )
-                    FilterChip(
-                        selected = state.selectedType == CategoryType.INCOME,
-                        onClick = { viewModel.selectType(CategoryType.INCOME) },
-                        label = { Text("Pemasukan") },
-                    )
-                }
-            }
-
-            item(key = "active_header") {
-                Text(
-                    text = "Aktif",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+            item(key = "type_selector") {
+                SegmentedControl(
+                    options = listOf(CategoryType.EXPENSE, CategoryType.INCOME),
+                    selectedOption = state.selectedType,
+                    optionLabel = { it.label },
+                    onSelect = { viewModel.selectType(it) },
                 )
             }
 
-            if (state.activeCategories.isEmpty()) {
-                item(key = "empty_active") {
+            item(key = "active_categories") {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "Belum ada kategori aktif untuk tipe ini.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = "Aktif",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
                     )
-                }
-            } else {
-                items(state.activeCategories, key = { it.category.id }) { item ->
-                    CategoryManageCard(
-                        item = item,
-                        onEdit = {
-                            viewModel.clearFormError()
-                            editingItem = item
-                        },
-                        onToggleArchive = {
-                            viewModel.setArchived(item.category.id, archived = true)
-                        },
-                        onDelete = { pendingDeleteItem = item },
-                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (state.activeCategories.isEmpty()) {
+                        EmptyStateSection(
+                            title = "Belum ada kategori ${state.selectedType.label.lowercase()}",
+                            description = "Tambahkan kategori untuk mengelompokkan catatan transaksi dan diagram di Beranda.",
+                            actionLabel = "Tambah Kategori",
+                            onAction = {
+                                viewModel.clearFormError()
+                                showCreateDialog = true
+                            },
+                        )
+                    } else {
+                        LedgerSurfaceGroup {
+                            state.activeCategories.forEachIndexed { index, item ->
+                                CategoryManageRow(
+                                    item = item,
+                                    onEdit = {
+                                        viewModel.clearFormError()
+                                        editingItem = item
+                                    },
+                                    onToggleArchive = {
+                                        viewModel.setArchived(item.category.id, archived = true)
+                                    },
+                                    onDelete = { pendingDeleteItem = item },
+                                )
+                                if (index < state.activeCategories.lastIndex) {
+                                    HorizontalDivider(
+                                        color = extended.hairline,
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
             if (state.archivedCategories.isNotEmpty()) {
-                item(key = "archived_header") {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Diarsipkan",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                items(state.archivedCategories, key = { it.category.id }) { item ->
-                    CategoryManageCard(
-                        item = item,
-                        onEdit = {
-                            viewModel.clearFormError()
-                            editingItem = item
-                        },
-                        onToggleArchive = {
-                            viewModel.setArchived(item.category.id, archived = false)
-                        },
-                        onDelete = { pendingDeleteItem = item },
-                    )
+                item(key = "archived_categories") {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "Diarsipkan",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LedgerSurfaceGroup {
+                            state.archivedCategories.forEachIndexed { index, item ->
+                                CategoryManageRow(
+                                    item = item,
+                                    onEdit = {
+                                        viewModel.clearFormError()
+                                        editingItem = item
+                                    },
+                                    onToggleArchive = {
+                                        viewModel.setArchived(item.category.id, archived = false)
+                                    },
+                                    onDelete = { pendingDeleteItem = item },
+                                )
+                                if (index < state.archivedCategories.lastIndex) {
+                                    HorizontalDivider(
+                                        color = extended.hairline,
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -220,45 +256,44 @@ fun CategoryListScreen(
 }
 
 @Composable
-private fun CategoryManageCard(
+private fun CategoryManageRow(
     item: CategoryItemUi,
     onEdit: () -> Unit,
     onToggleArchive: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 6.dp),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Text(
+            text = item.category.name,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        if (item.isUsed) {
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = item.category.name,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                text = "Sudah dipakai transaksi (hanya bisa diarsipkan)",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (item.isUsed) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Sudah dipakai transaksi (hanya bisa diarsipkan)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            TextButton(onClick = onEdit) {
+                Text("Edit")
             }
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(onClick = onEdit) {
-                    Text("Edit")
-                }
-                TextButton(onClick = onToggleArchive) {
-                    Text(if (item.category.archived) "Aktifkan" else "Arsipkan")
-                }
-                if (!item.isUsed) {
-                    TextButton(onClick = onDelete) {
-                        Text("Hapus", color = MaterialTheme.colorScheme.error)
-                    }
+            TextButton(onClick = onToggleArchive) {
+                Text(if (item.category.archived) "Aktifkan" else "Arsipkan")
+            }
+            if (!item.isUsed) {
+                TextButton(onClick = onDelete) {
+                    Text("Hapus", color = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -288,6 +323,7 @@ private fun CategoryEditorDialog(
                     onValueChange = { name = it },
                     label = { Text("Nama Kategori") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
 
@@ -303,6 +339,7 @@ private fun CategoryEditorDialog(
                             selected = selectedType == categoryType,
                             enabled = canChangeType,
                             onClick = { selectedType = categoryType },
+                            shape = RoundedCornerShape(10.dp),
                             label = { Text(categoryType.label) },
                         )
                     }

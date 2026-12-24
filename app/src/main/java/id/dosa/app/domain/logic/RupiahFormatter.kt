@@ -1,9 +1,12 @@
 package id.dosa.app.domain.logic
 
+import java.math.BigInteger
+
 object RupiahFormatter {
 
     private val PLAIN_DIGITS = Regex("^\\d+$")
     private val GROUPED_THOUSANDS = Regex("^\\d{1,3}(\\.\\d{3})+$")
+    private val ONE_THOUSAND = BigInteger.valueOf(1000L)
 
     fun format(amount: Long): String {
         val isNegative = amount < 0L
@@ -23,6 +26,24 @@ object RupiahFormatter {
         val digits = amount.toString().removePrefix("-")
         val grouped = groupThousands(digits)
         return if (isNegative) "-$grouped" else grouped
+    }
+
+    fun formatPercentage(part: Long, total: Long): String {
+        if (total <= 0L || part <= 0L) return "0%"
+        val bigPart = BigInteger.valueOf(part)
+        val bigTotal = BigInteger.valueOf(total)
+        val tenths = bigPart
+            .multiply(ONE_THOUSAND)
+            .add(bigTotal.divide(BigInteger.TWO))
+            .divide(bigTotal)
+            .min(ONE_THOUSAND)
+            .toInt()
+        if (tenths == 0) return "<0,1%"
+        return if (tenths % 10 == 0) {
+            "${tenths / 10}%"
+        } else {
+            "${tenths / 10},${tenths % 10}%"
+        }
     }
 
     fun parseInput(raw: String, allowNegative: Boolean = false): Long? {

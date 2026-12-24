@@ -12,17 +12,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -32,6 +33,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -48,7 +51,12 @@ import id.dosa.app.domain.logic.RupiahFormatter
 import id.dosa.app.domain.model.Wallet
 import id.dosa.app.domain.model.WalletType
 import id.dosa.app.ui.components.ConfirmActionDialog
+import id.dosa.app.ui.components.EmptyStateSection
+import id.dosa.app.ui.components.LedgerSurfaceGroup
 import id.dosa.app.ui.components.filterRupiahDigitsInput
+import id.dosa.app.ui.components.walletTypeIconRes
+import id.dosa.app.ui.theme.LocalDosaColors
+import id.dosa.app.ui.theme.tabularNumbers
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,6 +65,7 @@ fun WalletListScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val extended = LocalDosaColors.current
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var editingWallet by remember { mutableStateOf<Wallet?>(null) }
@@ -73,8 +82,20 @@ fun WalletListScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(title = { Text("Dompet") })
+            TopAppBar(
+                title = {
+                    Text(
+                        text = "Dompet",
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground,
+                ),
+            )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
@@ -83,6 +104,9 @@ fun WalletListScreen(
                     viewModel.clearFormError()
                     showCreateDialog = true
                 },
+                shape = RoundedCornerShape(14.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Tambah dompet")
             }
@@ -92,58 +116,82 @@ fun WalletListScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item(key = "active_header") {
-                Text(
-                    text = "Dompet Aktif",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-
-            if (state.activeWallets.isEmpty()) {
-                item(key = "no_active") {
+            item(key = "active_wallets") {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "Belum ada dompet aktif. Tekan tombol + untuk menambah dompet.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = "Dompet Aktif",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
                     )
-                }
-            } else {
-                items(state.activeWallets, key = { it.wallet.id }) { item ->
-                    WalletManageCard(
-                        item = item,
-                        onEdit = {
-                            viewModel.clearFormError()
-                            editingWallet = item.wallet
-                        },
-                        onToggleArchive = { pendingArchiveItem = item },
-                        onDelete = { pendingDeleteItem = item },
-                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (state.activeWallets.isEmpty()) {
+                        EmptyStateSection(
+                            title = "Belum ada dompet aktif",
+                            description = "Tambahkan dompet tunai, rekening bank, e-wallet, atau tabungan untuk mulai melacak saldo.",
+                            actionLabel = "Tambah Dompet",
+                            onAction = {
+                                viewModel.clearFormError()
+                                showCreateDialog = true
+                            },
+                        )
+                    } else {
+                        LedgerSurfaceGroup {
+                            state.activeWallets.forEachIndexed { index, item ->
+                                WalletManageRow(
+                                    item = item,
+                                    onEdit = {
+                                        viewModel.clearFormError()
+                                        editingWallet = item.wallet
+                                    },
+                                    onToggleArchive = { pendingArchiveItem = item },
+                                    onDelete = { pendingDeleteItem = item },
+                                )
+                                if (index < state.activeWallets.lastIndex) {
+                                    HorizontalDivider(
+                                        color = extended.hairline,
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
             if (state.archivedWallets.isNotEmpty()) {
-                item(key = "archived_header") {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Diarsipkan",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                items(state.archivedWallets, key = { it.wallet.id }) { item ->
-                    WalletManageCard(
-                        item = item,
-                        onEdit = {
-                            viewModel.clearFormError()
-                            editingWallet = item.wallet
-                        },
-                        onToggleArchive = { viewModel.setArchived(item.wallet.id, archived = false) },
-                        onDelete = { pendingDeleteItem = item },
-                    )
+                item(key = "archived_wallets") {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "Diarsipkan",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LedgerSurfaceGroup {
+                            state.archivedWallets.forEachIndexed { index, item ->
+                                WalletManageRow(
+                                    item = item,
+                                    onEdit = {
+                                        viewModel.clearFormError()
+                                        editingWallet = item.wallet
+                                    },
+                                    onToggleArchive = {
+                                        viewModel.setArchived(item.wallet.id, archived = false)
+                                    },
+                                    onDelete = { pendingDeleteItem = item },
+                                )
+                                if (index < state.archivedWallets.lastIndex) {
+                                    HorizontalDivider(
+                                        color = extended.hairline,
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -231,65 +279,78 @@ fun WalletListScreen(
 }
 
 @Composable
-private fun WalletManageCard(
+private fun WalletManageRow(
     item: WalletItemUi,
     onEdit: () -> Unit,
     onToggleArchive: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 6.dp),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = item.wallet.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = item.wallet.type.label,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(walletTypeIconRes(item.wallet.type)),
+                contentDescription = item.wallet.type.label,
+                tint = if (item.wallet.archived) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = RupiahFormatter.format(item.balance),
+                    text = item.wallet.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
-            }
-
-            if (item.isUsed) {
-                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Sudah dipakai transaksi (hanya bisa diarsipkan)",
+                    text = item.wallet.type.label,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = RupiahFormatter.format(item.balance),
+                style = MaterialTheme.typography.titleSmall.tabularNumbers(),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
 
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(onClick = onEdit) {
-                    Text("Edit")
-                }
-                TextButton(onClick = onToggleArchive) {
-                    Text(if (item.wallet.archived) "Aktifkan" else "Arsipkan")
-                }
-                if (!item.isUsed) {
-                    TextButton(onClick = onDelete) {
-                        Text("Hapus", color = MaterialTheme.colorScheme.error)
-                    }
+        if (item.isUsed) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Sudah dipakai transaksi (hanya bisa diarsipkan)",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            TextButton(onClick = onEdit) {
+                Text("Edit")
+            }
+            TextButton(onClick = onToggleArchive) {
+                Text(if (item.wallet.archived) "Aktifkan" else "Arsipkan")
+            }
+            if (!item.isUsed) {
+                TextButton(onClick = onDelete) {
+                    Text("Hapus", color = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -321,6 +382,7 @@ private fun WalletEditorDialog(
                     onValueChange = { name = it },
                     label = { Text("Nama Dompet") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
 
@@ -338,6 +400,14 @@ private fun WalletEditorDialog(
                         FilterChip(
                             selected = selectedType == walletType,
                             onClick = { selectedType = walletType },
+                            shape = RoundedCornerShape(10.dp),
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(walletTypeIconRes(walletType)),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
                             label = { Text(walletType.label) },
                         )
                     }
@@ -350,7 +420,9 @@ private fun WalletEditorDialog(
                         label = { Text("Saldo Awal (opsional)") },
                         placeholder = { Text("Kosongkan jika tanpa saldo awal") },
                         prefix = { Text("Rp ") },
+                        textStyle = MaterialTheme.typography.bodyLarge.tabularNumbers(),
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
                     )

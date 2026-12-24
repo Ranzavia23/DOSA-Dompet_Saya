@@ -1,6 +1,7 @@
 package id.dosa.app.ui.transaction
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -9,8 +10,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -18,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,6 +34,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -45,6 +51,7 @@ import id.dosa.app.domain.model.TransactionType
 import id.dosa.app.ui.components.ConfirmActionDialog
 import id.dosa.app.ui.components.SelectorDropdown
 import id.dosa.app.ui.components.filterRupiahDigitsInput
+import id.dosa.app.ui.theme.tabularNumbers
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -66,9 +73,14 @@ fun TransactionFormScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = { Text(if (state.isEditMode) "Edit Transaksi" else "Tambah Transaksi") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground,
+                ),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
@@ -88,10 +100,33 @@ fun TransactionFormScreen(
             )
         },
     ) { innerPadding ->
+        if (state.isLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CircularProgressIndicator()
+                    Text(
+                        text = "Memuat formulir transaksi...",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            return@Scaffold
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -116,6 +151,7 @@ fun TransactionFormScreen(
                     FilterChip(
                         selected = state.type == type,
                         onClick = { viewModel.onTypeChange(type) },
+                        shape = RoundedCornerShape(10.dp),
                         label = { Text(type.label) },
                     )
                 }
@@ -126,11 +162,13 @@ fun TransactionFormScreen(
                     FilterChip(
                         selected = !state.adjustmentNegative,
                         onClick = { viewModel.onAdjustmentSignChange(false) },
+                        shape = RoundedCornerShape(10.dp),
                         label = { Text("+ Tambah Saldo") },
                     )
                     FilterChip(
                         selected = state.adjustmentNegative,
                         onClick = { viewModel.onAdjustmentSignChange(true) },
+                        shape = RoundedCornerShape(10.dp),
                         label = { Text("- Kurangi Saldo") },
                     )
                 }
@@ -152,7 +190,9 @@ fun TransactionFormScreen(
                     val sign = if (state.type == TransactionType.ADJUSTMENT && state.adjustmentNegative) "-" else ""
                     Text("${sign}Rp ")
                 },
+                textStyle = MaterialTheme.typography.bodyLarge.tabularNumbers(),
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -186,8 +226,11 @@ fun TransactionFormScreen(
                     value = state.feeInput,
                     onValueChange = { viewModel.onFeeChange(filterRupiahDigitsInput(it)) },
                     label = { Text("Biaya Admin (opsional)") },
+                    placeholder = { Text("0") },
                     prefix = { Text("Rp ") },
+                    textStyle = MaterialTheme.typography.bodyLarge.tabularNumbers(),
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -210,7 +253,9 @@ fun TransactionFormScreen(
                 value = state.dateInput,
                 onValueChange = { viewModel.onDateChange(it) },
                 label = { Text("Tanggal (YYYY-MM-DD)") },
+                textStyle = MaterialTheme.typography.bodyLarge.tabularNumbers(),
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
                 trailingIcon = {
                     IconButton(onClick = { showDatePicker = true }) {
                         Icon(Icons.Default.DateRange, contentDescription = "Pilih tanggal")
@@ -224,6 +269,7 @@ fun TransactionFormScreen(
                 onValueChange = { viewModel.onNoteChange(it) },
                 label = { Text("Catatan (opsional)") },
                 maxLines = 3,
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -239,6 +285,7 @@ fun TransactionFormScreen(
 
             Button(
                 onClick = { viewModel.save() },
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(if (state.isEditMode) "Simpan Perubahan" else "Simpan Transaksi")

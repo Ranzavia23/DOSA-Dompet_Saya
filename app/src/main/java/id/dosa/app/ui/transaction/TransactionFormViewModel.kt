@@ -29,7 +29,7 @@ data class TransactionFormUiState(
     val categoryId: String? = null,
     val amountInput: String = "",
     val adjustmentNegative: Boolean = false,
-    val feeInput: String = "0",
+    val feeInput: String = "",
     val dateInput: String = LocalDate.now().toString(),
     val noteInput: String = "",
     val availableWallets: List<Wallet> = emptyList(),
@@ -95,7 +95,7 @@ class TransactionFormViewModel(
                             existing.amount.toString()
                         },
                         adjustmentNegative = existing.type == TransactionType.ADJUSTMENT && existing.amount < 0L,
-                        feeInput = existing.fee.toString(),
+                        feeInput = if (existing.fee > 0L) existing.fee.toString() else "",
                         dateInput = existing.date,
                         noteInput = existing.note.orEmpty(),
                     )
@@ -162,7 +162,7 @@ class TransactionFormViewModel(
             applySelectableOptions(
                 current.copy(
                     type = type,
-                    feeInput = if (type == TransactionType.TRANSFER) current.feeInput.ifBlank { "0" } else "0",
+                    feeInput = if (type == TransactionType.TRANSFER) current.feeInput else "",
                     errorMessage = null,
                 ),
             )

@@ -6,7 +6,9 @@ import androidx.lifecycle.viewModelScope
 import id.dosa.app.domain.logic.LedgerCalculator
 import id.dosa.app.domain.logic.RupiahFormatter
 import id.dosa.app.domain.model.Category
+import id.dosa.app.domain.model.CategoryBreakdown
 import id.dosa.app.domain.model.CategoryType
+import id.dosa.app.domain.model.ChartPeriod
 import id.dosa.app.domain.model.DailySummary
 import id.dosa.app.domain.model.DomainValidationException
 import id.dosa.app.domain.model.Transaction
@@ -23,13 +25,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-data class TransactionListItem(
-    val transaction: Transaction,
-    val walletName: String,
-    val toWalletName: String?,
-    val categoryName: String?,
-)
-
 data class HomeUiState(
     val todayDate: String = LocalDate.now().toString(),
     val totalBalance: Long = 0L,
@@ -40,7 +35,12 @@ data class HomeUiState(
     val activeIncomeCategories: List<Category> = emptyList(),
     val activeExpenseCategories: List<Category> = emptyList(),
     val todaySummary: DailySummary = DailySummary(LocalDate.now().toString(), 0L, 0L),
-    val history: List<TransactionListItem> = emptyList(),
+    val categoryBreakdown: CategoryBreakdown = CategoryBreakdown(
+        categoryType = CategoryType.EXPENSE,
+        period = ChartPeriod.THIS_MONTH,
+        total = 0L,
+        items = emptyList(),
+    ),
     val quickAddError: String? = null,
     val actionMessage: String? = null,
 )
@@ -50,31 +50,28 @@ class HomeViewModel(
 ) : ViewModel() {
 
     private val todayDate = MutableStateFlow(LocalDate.now().toString())
+    private val chartType = MutableStateFlow(CategoryType.EXPENSE)
+    private val chartPeriod = MutableStateFlow(ChartPeriod.THIS_MONTH)
     private val quickAddError = MutableStateFlow<String?>(null)
     private val actionMessage = MutableStateFlow<String?>(null)
+
+    private val chartSelection = combine(chartType, chartPeriod, todayDate) { type, period, today ->
+        Triple(type, period, today)
+    }
+
+    private val feedbackState = combine(quickAddError, actionMessage) { err, msg -> err to msg }
 
     val uiState: StateFlow<HomeUiState> = combine(
         repository.observeWalletBalances(),
         repository.observeCategories(),
         repository.observeTransactions(),
-        todayDate,
-        combine(quickAddError, actionMessage) { err, msg -> err to msg },
-    ) { walletBalances, categories, transactions, today, feedback ->
-        val walletMap = walletBalances.associateBy { it.wallet.id }
-        val categoryMap = categories.associateBy { it.id }
-
+        chartSelection,
+        feedbackState,
+    ) { walletBalances, categories, transactions, chartSel, feedback ->
+        val (selectedChartType, selectedChartPeriod, today) = chartSel
         val activeBalances = walletBalances.filter { !it.wallet.archived }
         val archivedBalances = walletBalances.filter { it.wallet.archived }
         val archivedNonZero = archivedBalances.filter { it.balance != 0L }.sumOf { it.balance }
-
-        val historyItems = transactions.map { tx ->
-            TransactionListItem(
-                transaction = tx,
-                walletName = walletMap[tx.walletId]?.wallet?.name ?: "Dompet",
-                toWalletName = tx.toWalletId?.let { walletMap[it]?.wallet?.name ?: "Dompet" },
-                categoryName = tx.categoryId?.let { categoryMap[it]?.name },
-            )
-        }
 
         HomeUiState(
             todayDate = today,
@@ -86,7 +83,13 @@ class HomeViewModel(
             activeIncomeCategories = categories.filter { !it.archived && it.type == CategoryType.INCOME },
             activeExpenseCategories = categories.filter { !it.archived && it.type == CategoryType.EXPENSE },
             todaySummary = LedgerCalculator.calculateDailySummary(transactions, today),
-            history = historyItems,
+            categoryBreakdown = LedgerCalculator.calculateCategoryBreakdown(
+                transactions = transactions,
+                categories = categories,
+                categoryType = selectedChartType,
+                period = selectedChartPeriod,
+                todayDate = today,
+            ),
             quickAddError = feedback.first,
             actionMessage = feedback.second,
         )
@@ -101,6 +104,14 @@ class HomeViewModel(
         if (todayDate.value != current) {
             todayDate.value = current
         }
+    }
+
+    fun selectChartType(type: CategoryType) {
+        chartType.value = type
+    }
+
+    fun selectChartPeriod(period: ChartPeriod) {
+        chartPeriod.value = period
     }
 
     fun clearQuickAddError() {
@@ -159,10 +170,56 @@ class HomeViewModel(
         }
     }
 
-    fun deleteTransaction(id: String) {
+    fun submitQuickTransfer(
+        amountRaw: String,
+        feeRaw: String,
+        fromWalletId: String?,
+        toWalletId: String?,
+        onSuccess: () -> Unit,
+    ) {
+        val amount = RupiahFormatter.parseInput(amountRaw, allowNegative = false)
+        if (amount == null || amount <= 0L) {
+            quickAddError.value = "Masukkan nominal transfer lebih dari 0"
+            return
+        }
+        val feeText = feeRaw.trim()
+        val fee = if (feeText.isEmpty()) {
+            0L
+        } else {
+            RupiahFormatter.parseInput(feeText, allowNegative = false) ?: run {
+                quickAddError.value = "Biaya admin tidak valid"
+                return
+            }
+        }
+        if (fromWalletId == null || toWalletId == null) {
+            quickAddError.value = "Pilih dompet asal dan dompet tujuan"
+            return
+        }
+
         viewModelScope.launch {
-            repository.deleteTransaction(id)
-            actionMessage.value = "Transaksi dihapus"
+            try {
+                val today = LocalDate.now().toString()
+                todayDate.value = today
+                repository.addTransaction(
+                    Transaction(
+                        id = UUID.randomUUID().toString(),
+                        type = TransactionType.TRANSFER,
+                        walletId = fromWalletId,
+                        toWalletId = toWalletId,
+                        categoryId = null,
+                        amount = amount,
+                        fee = fee,
+                        date = today,
+                        createdAt = System.currentTimeMillis(),
+                        note = null,
+                    ),
+                )
+                quickAddError.value = null
+                actionMessage.value = "Transfer dicatat"
+                onSuccess()
+            } catch (e: DomainValidationException) {
+                quickAddError.value = e.message ?: "Data transfer tidak valid"
+            }
         }
     }
 

@@ -13,7 +13,9 @@ import id.dosa.app.data.local.dao.WalletDao
 import id.dosa.app.data.local.entity.CategoryEntity
 import id.dosa.app.data.local.entity.TransactionEntity
 import id.dosa.app.data.local.entity.WalletEntity
+import id.dosa.app.data.security.DatabasePassphraseManager
 import id.dosa.app.domain.repository.TransactionRunner
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 @Database(
     entities = [
@@ -33,14 +35,26 @@ abstract class DosaDatabase : RoomDatabase() {
     companion object {
         private const val DB_NAME = "dosa.db"
 
-        fun create(context: Context): DosaDatabase =
-            Room.databaseBuilder(
+        fun create(
+            context: Context,
+            passphraseManager: DatabasePassphraseManager,
+        ): DosaDatabase {
+            System.loadLibrary("sqlcipher")
+            val openHelperFactory = passphraseManager.withPassphrase { passphrase ->
+                // Serahkan salinan tersendiri ke SupportOpenHelperFactory karena Room membuka DB secara lazy;
+                // buffer sementara milik aplikasi dibersihkan (fill(0)) segera di blok finally withPassphrase.
+                SupportOpenHelperFactory(passphrase.copyOf())
+            }
+
+            return Room.databaseBuilder(
                 context.applicationContext,
                 DosaDatabase::class.java,
                 DB_NAME,
             )
+                .openHelperFactory(openHelperFactory)
                 .addCallback(SeedDatabaseCallback)
                 .build()
+        }
     }
 }
 

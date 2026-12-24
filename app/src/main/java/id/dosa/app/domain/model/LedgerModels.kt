@@ -38,4 +38,23 @@ data class DailySummary(
     val expense: Long,
 )
 
+enum class ChartPeriod(val label: String) {
+    THIS_MONTH("Bulan Ini"),
+    TODAY("Hari Ini"),
+}
+
+data class CategoryBreakdownItem(
+    val categoryId: String?,
+    val label: String,
+    val amount: Long,
+    val isTransferFee: Boolean = false,
+)
+
+data class CategoryBreakdown(
+    val categoryType: CategoryType,
+    val period: ChartPeriod,
+    val total: Long,
+    val items: List<CategoryBreakdownItem>,
+)
+
 class DomainValidationException(message: String) : IllegalArgumentException(message)
