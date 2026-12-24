@@ -78,9 +78,11 @@ import id.dosa.app.ui.theme.tabularNumbers
 fun HomeScreen(
     viewModel: HomeViewModel,
     isAppLockEnabled: Boolean,
+    isDailyRecapReady: Boolean,
     onOpenFullTransactionForm: () -> Unit,
     onNavigateToWallets: () -> Unit,
     onOpenLockSettings: () -> Unit,
+    onOpenRecapSettings: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -125,6 +127,24 @@ fun HomeScreen(
                 actions = {
                     TextButton(onClick = onOpenFullTransactionForm) {
                         Text("Form Lengkap")
+                    }
+                    IconButton(onClick = onOpenRecapSettings) {
+                        Icon(
+                            painter = painterResource(
+                                if (isDailyRecapReady) R.drawable.ic_notif_on else R.drawable.ic_notif_off,
+                            ),
+                            contentDescription = if (isDailyRecapReady) {
+                                "Rekap harian aktif"
+                            } else {
+                                "Rekap harian nonaktif atau belum diizinkan"
+                            },
+                            tint = if (isDailyRecapReady) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(22.dp),
+                        )
                     }
                     IconButton(onClick = onOpenLockSettings) {
                         Icon(

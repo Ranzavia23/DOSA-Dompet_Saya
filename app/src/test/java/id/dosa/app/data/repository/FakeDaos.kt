@@ -110,6 +110,9 @@ class FakeTransactionDao : TransactionDao {
         list.filter { it.date == date }.sortedByDescending { it.createdAt }
     }
 
+    override suspend fun getByDate(date: String): List<TransactionEntity> =
+        items.value.filter { it.date == date }.sortedByDescending { it.createdAt }
+
     override suspend fun getById(id: String): TransactionEntity? = items.value.find { it.id == id }
 
     override suspend fun insert(transaction: TransactionEntity) {

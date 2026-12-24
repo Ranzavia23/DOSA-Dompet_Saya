@@ -19,6 +19,7 @@ interface LedgerRepository {
     fun observeCategories(): Flow<List<Category>>
     fun observeTransactions(): Flow<List<Transaction>>
     fun observeDailySummary(date: String): Flow<DailySummary>
+    suspend fun getDailySummary(date: String): DailySummary
 
     suspend fun getWalletById(id: String): Wallet?
     suspend fun getCategoryById(id: String): Category?

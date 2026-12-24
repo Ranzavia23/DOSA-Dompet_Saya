@@ -58,6 +58,12 @@ class RoomLedgerRepository(
             )
         }
 
+    override suspend fun getDailySummary(date: String): DailySummary =
+        LedgerCalculator.calculateDailySummary(
+            transactions = transactionDao.getByDate(date).map { it.toDomain() },
+            targetDate = date,
+        )
+
     override suspend fun getWalletById(id: String): Wallet? =
         walletDao.getById(id)?.toDomain()
 

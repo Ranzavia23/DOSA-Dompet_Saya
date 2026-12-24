@@ -1,22 +1,34 @@
 package id.dosa.app
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import id.dosa.app.recap.DailyRecapScheduleCalculator
 import id.dosa.app.security.AppLockMethod
 import id.dosa.app.security.AuthAvailability
 import id.dosa.app.security.BiometricAuthHelper
 import id.dosa.app.ui.lock.AppLockSettingsSheet
 import id.dosa.app.ui.lock.LockScreen
 import id.dosa.app.ui.navigation.DosaApp
+import id.dosa.app.ui.recap.DailyRecapSettingsSheet
 import id.dosa.app.ui.theme.DosaTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : FragmentActivity() {
 
@@ -32,7 +44,30 @@ class MainActivity : FragmentActivity() {
     private var settingsShowOpenSecurity by mutableStateOf(false)
     private var settingsTargetMethod by mutableStateOf(AppLockMethod.BIOMETRIC_OR_DEVICE_CREDENTIAL)
 
+    private var showRecapSettingsSheet by mutableStateOf(false)
+    private var hasNotificationPermission by mutableStateOf(false)
+    private var showOpenNotifSettingsFallback by mutableStateOf(false)
+    private var recapStatusMessage by mutableStateOf<String?>(null)
+
     private var isAuthPromptActive = false
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        refreshNotificationPermission()
+        if (granted) {
+            showOpenNotifSettingsFallback = false
+            recapStatusMessage = "Izin notifikasi aktif."
+        } else {
+            val canAskAgain = shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+            showOpenNotifSettingsFallback = !canAskAgain
+            recapStatusMessage = if (canAskAgain) {
+                "Izin notifikasi belum diberikan."
+            } else {
+                "Izin notifikasi ditolak permanen. Aktifkan melalui Pengaturan Notifikasi perangkat."
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,10 +77,12 @@ class MainActivity : FragmentActivity() {
         )
         enableEdgeToEdge()
         refreshAuthAvailability()
+        refreshNotificationPermission()
 
         setContent {
             DosaTheme {
                 val lockState by appContainer.appLockManager.lockState.collectAsStateWithLifecycle()
+                val recapState by appContainer.dailyRecapState.collectAsStateWithLifecycle()
 
                 if (lockState.isLocked) {
                     LaunchedEffect(lockState.shouldAutoPrompt, lockState.lockMethod, authAvailability) {
@@ -91,11 +128,18 @@ class MainActivity : FragmentActivity() {
                     DosaApp(
                         repository = appContainer.ledgerRepository,
                         isAppLockEnabled = lockState.isAppLockEnabled,
+                        isDailyRecapReady = recapState.enabled && hasNotificationPermission,
                         onOpenLockSettings = {
                             settingsStatusMessage = null
                             settingsShowOpenSecurity = false
                             settingsTargetMethod = lockState.lockMethod
                             showLockSettingsSheet = true
+                        },
+                        onOpenRecapSettings = {
+                            recapStatusMessage = null
+                            refreshNotificationPermission()
+                            appContainer.refreshDailyRecapState()
+                            showRecapSettingsSheet = true
                         },
                     )
 
@@ -131,6 +175,52 @@ class MainActivity : FragmentActivity() {
                             },
                         )
                     }
+
+                    if (showRecapSettingsSheet) {
+                        DailyRecapSettingsSheet(
+                            recapState = recapState,
+                            hasNotificationPermission = hasNotificationPermission,
+                            showOpenSettingsFallback = showOpenNotifSettingsFallback,
+                            statusMessage = recapStatusMessage,
+                            onDismiss = {
+                                showRecapSettingsSheet = false
+                                recapStatusMessage = null
+                            },
+                            onToggleEnabled = { enabled ->
+                                appContainer.setDailyRecapEnabled(enabled)
+                                recapStatusMessage = if (enabled) {
+                                    "Jadwal rekap harian diaktifkan (sekitar ${recapState.formattedTime()}, data ${recapState.targetDay.label.lowercase()})."
+                                } else {
+                                    "Jadwal rekap harian dimatikan."
+                                }
+                            },
+                            onUpdateSchedule = { hour, minute, targetDay ->
+                                appContainer.updateDailyRecapSchedule(hour, minute, targetDay)
+                                val timeText = DailyRecapScheduleCalculator.formatTime(hour, minute)
+                                recapStatusMessage = if (recapState.enabled) {
+                                    "Jadwal diperbarui: sekitar $timeText (data ${targetDay.label.lowercase()})."
+                                } else {
+                                    "Pengaturan disimpan ($timeText, data ${targetDay.label.lowercase()}). Aktifkan jadwal untuk menjalankan rekap."
+                                }
+                            },
+                            onRequestPermission = {
+                                recapStatusMessage = null
+                                try {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } catch (_: ActivityNotFoundException) {
+                                    showOpenNotifSettingsFallback = true
+                                    recapStatusMessage = "Buka Pengaturan Notifikasi perangkat untuk mengaktifkan izin."
+                                    openAppNotificationSettings()
+                                }
+                            },
+                            onOpenNotificationSettings = {
+                                openAppNotificationSettings()
+                            },
+                            onSendTestNotification = {
+                                sendPreviewRecapNotification()
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -144,6 +234,8 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         appContainer.appLockManager.onAppForegrounded()
+        refreshNotificationPermission()
+        appContainer.refreshDailyRecapState()
         if (appContainer.appLockManager.lockState.value.isLocked) {
             refreshAuthAvailability()
         }
@@ -155,6 +247,40 @@ class MainActivity : FragmentActivity() {
         deviceCredentialFallbackAvailable =
             BiometricAuthHelper.checkAvailability(this, AppLockMethod.DEVICE_CREDENTIAL_ONLY) ==
                 AuthAvailability.AVAILABLE
+    }
+
+    private fun refreshNotificationPermission() {
+        hasNotificationPermission = appContainer.dailyRecapNotifier.hasPermission()
+        if (hasNotificationPermission) {
+            showOpenNotifSettingsFallback = false
+        }
+    }
+
+    private fun openAppNotificationSettings() {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        }
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            val detailsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", packageName, null)
+            }
+            startActivity(detailsIntent)
+        }
+    }
+
+    private fun sendPreviewRecapNotification() {
+        lifecycleScope.launch {
+            val sent = withContext(Dispatchers.IO) {
+                appContainer.dailyRecapExecutor.sendPreviewRecap()
+            }
+            recapStatusMessage = if (sent) {
+                "Notifikasi uji dikirim. Kunci layar untuk mengecek privasi layar kunci."
+            } else {
+                "Gagal mengirim notifikasi uji. Pastikan izin notifikasi aktif."
+            }
+        }
     }
 
     private fun triggerUnlockAuthentication(method: AppLockMethod) {
