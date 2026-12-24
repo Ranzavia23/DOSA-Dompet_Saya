@@ -95,7 +95,7 @@ object BackupCodec {
         } catch (e: CharacterCodingException) {
             throw BackupException(
                 code = BackupErrorCode.INVALID_DATA,
-                message = "Isi file backup bukan teks UTF-8 yang valid. Data lokal tidak diubah.",
+                message = "Isi file backup rusak atau tidak bisa dibaca. Data kamu tidak berubah.",
                 cause = e,
             )
         }
@@ -107,13 +107,13 @@ object BackupCodec {
         } catch (e: SerializationException) {
             throw BackupException(
                 code = BackupErrorCode.INVALID_DATA,
-                message = "Struktur JSON backup rusak atau tidak sesuai skema. Data lokal tidak diubah.",
+                message = "Isi file backup rusak atau tidak cocok dengan format DOSA. Data kamu tidak berubah.",
                 cause = e,
             )
         } catch (e: IllegalArgumentException) {
             throw BackupException(
                 code = BackupErrorCode.INVALID_DATA,
-                message = "Data JSON backup tidak valid. Data lokal tidak diubah.",
+                message = "Isi file backup tidak valid. Data kamu tidak berubah.",
                 cause = e,
             )
         }
@@ -121,13 +121,13 @@ object BackupCodec {
         if (dto.backupFormatVersion != BACKUP_FORMAT_VERSION) {
             throw BackupException(
                 code = BackupErrorCode.INVALID_DATA,
-                message = "Versi dokumen backup (${dto.backupFormatVersion}) tidak didukung.",
+                message = "File backup ini tidak didukung versi aplikasi sekarang. Data kamu tidak berubah.",
             )
         }
         if (dto.schemaVersion !in MIN_SCHEMA_VERSION..CURRENT_SCHEMA_VERSION) {
             throw BackupException(
                 code = BackupErrorCode.INVALID_DATA,
-                message = "Versi skema database backup (${dto.schemaVersion}) tidak didukung oleh aplikasi ini.",
+                message = "File backup ini dibuat dengan versi aplikasi yang lebih baru. Perbarui aplikasi dulu untuk membukanya.",
             )
         }
 
@@ -173,7 +173,7 @@ object BackupCodec {
             if (frequency != ScheduleFrequency.MONTHLY && s.dayOfMonth != null) {
                 throw BackupException(
                     code = BackupErrorCode.INVALID_DATA,
-                    message = "Data jadwal non-bulanan tidak boleh memiliki dayOfMonth.",
+                    message = "Data jadwal transfer di file backup tidak cocok. Data kamu tidak berubah.",
                 )
             }
             ScheduledTransfer(
@@ -261,10 +261,10 @@ object BackupCodec {
                 )
 
                 if (tx.type == TransactionType.TRANSFER && tx.amount > Long.MAX_VALUE - tx.fee) {
-                    throw DomainValidationException("Nominal dan biaya transfer pada backup melebihi batas Long")
+                    throw DomainValidationException("Nominal transfer pada file backup terlalu besar")
                 }
                 if (tx.type == TransactionType.OPENING && !openingWalletIds.add(tx.walletId)) {
-                    throw DomainValidationException("Terdapat lebih dari satu saldo awal (OPENING) untuk satu dompet")
+                    throw DomainValidationException("Satu dompet tidak boleh punya lebih dari satu saldo awal")
                 }
             }
 
@@ -274,10 +274,10 @@ object BackupCodec {
                     throw DomainValidationException("ID jadwal transfer pada backup tidak boleh kosong")
                 }
                 if (!scheduleIds.add(schedule.id)) {
-                    throw DomainValidationException("Ditemukan ID jadwal transfer duplikat pada backup")
+                    throw DomainValidationException("Ditemukan jadwal transfer ganda pada backup")
                 }
                 if (schedule.frequency != ScheduleFrequency.MONTHLY && schedule.dayOfMonth != null) {
-                    throw DomainValidationException("Jadwal non-bulanan tidak boleh memiliki dayOfMonth")
+                    throw DomainValidationException("Pengaturan tanggal jadwal transfer tidak cocok")
                 }
                 if (schedule.lastExecutedDate != null) {
                     TransactionValidator.validateDate(schedule.lastExecutedDate)
@@ -297,7 +297,7 @@ object BackupCodec {
         } catch (e: DomainValidationException) {
             throw BackupException(
                 code = BackupErrorCode.INVALID_DATA,
-                message = "${e.message ?: "Integritas data backup tidak valid"}. Data lokal tidak diubah.",
+                message = "${e.message ?: "Isi file backup tidak valid"}. Data kamu tidak berubah.",
                 cause = e,
             )
         }
@@ -309,7 +309,7 @@ object BackupCodec {
         } catch (_: IllegalArgumentException) {
             throw BackupException(
                 code = BackupErrorCode.INVALID_DATA,
-                message = "Nilai $fieldLabel pada backup tidak dikenali. Data lokal tidak diubah.",
+                message = "Data $fieldLabel pada file backup tidak dikenali. Data kamu tidak berubah.",
             )
         }
 }

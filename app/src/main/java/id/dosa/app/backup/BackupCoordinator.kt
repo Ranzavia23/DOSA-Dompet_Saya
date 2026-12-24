@@ -54,7 +54,7 @@ class BackupCoordinator(
         if (password != confirmPassword) {
             _uiState.update {
                 it.copy(
-                    statusMessage = "Konfirmasi password tidak cocok.",
+                    statusMessage = "Password konfirmasi belum sama. Coba cek lagi.",
                     isErrorStatus = true,
                 )
             }
@@ -79,7 +79,7 @@ class BackupCoordinator(
             passwordChars?.fill('\u0000')
             _uiState.update {
                 it.copy(
-                    statusMessage = "Ekspor backup dibatalkan.",
+                    statusMessage = "Pembuatan backup dibatalkan.",
                     isErrorStatus = false,
                 )
             }
@@ -90,7 +90,7 @@ class BackupCoordinator(
         _uiState.update {
             it.copy(
                 isBusy = true,
-                busyMessage = "Mengenkripsi backup (PBKDF2 600.000 iterasi)...",
+                busyMessage = "Sedang mengunci dan menyimpan file backup...",
                 statusMessage = null,
                 isErrorStatus = false,
             )
@@ -111,7 +111,7 @@ class BackupCoordinator(
                     it.copy(
                         isBusy = false,
                         busyMessage = null,
-                        statusMessage = "Backup tersimpan ke \"$displayName\" (${formatSummary(exportResult.summary)}).",
+                        statusMessage = "File backup tersimpan di \"$displayName\" (${formatSummary(exportResult.summary)}).",
                         isErrorStatus = false,
                         exportSuccessTick = it.exportSuccessTick + 1,
                     )
@@ -121,7 +121,7 @@ class BackupCoordinator(
                     it.copy(
                         isBusy = false,
                         busyMessage = null,
-                        statusMessage = e.message ?: "Gagal membuat file backup terenkripsi.",
+                        statusMessage = e.message ?: "Gagal membuat file backup.",
                         isErrorStatus = true,
                     )
                 }
@@ -130,7 +130,7 @@ class BackupCoordinator(
                     it.copy(
                         isBusy = false,
                         busyMessage = null,
-                        statusMessage = "Gagal menulis file backup ke lokasi yang dipilih.",
+                        statusMessage = "Gagal menyimpan file backup ke folder yang dipilih.",
                         isErrorStatus = true,
                     )
                 }
@@ -162,7 +162,7 @@ class BackupCoordinator(
         if (targetUri == null) {
             _uiState.update {
                 it.copy(
-                    statusMessage = "Pilih file backup terlebih dahulu.",
+                    statusMessage = "Pilih file backup dulu sebelum melanjutkan.",
                     isErrorStatus = true,
                 )
             }
@@ -171,7 +171,7 @@ class BackupCoordinator(
         if (password.isEmpty()) {
             _uiState.update {
                 it.copy(
-                    statusMessage = "Masukkan password file backup terlebih dahulu.",
+                    statusMessage = "Masukkan password file backup dulu.",
                     isErrorStatus = true,
                 )
             }
@@ -182,7 +182,7 @@ class BackupCoordinator(
         _uiState.update {
             it.copy(
                 isBusy = true,
-                busyMessage = "Memvalidasi dan memulihkan backup (PBKDF2 600.000 iterasi)...",
+                busyMessage = "Sedang memeriksa file dan memulihkan data...",
                 statusMessage = null,
                 isErrorStatus = false,
             )
@@ -218,7 +218,7 @@ class BackupCoordinator(
                     it.copy(
                         isBusy = false,
                         busyMessage = null,
-                        statusMessage = e.message ?: "Gagal memulihkan backup. Data lokal tidak diubah.",
+                        statusMessage = e.message ?: "Gagal memulihkan backup. Data kamu tidak berubah.",
                         isErrorStatus = true,
                     )
                 }
@@ -227,7 +227,7 @@ class BackupCoordinator(
                     it.copy(
                         isBusy = false,
                         busyMessage = null,
-                        statusMessage = "Gagal membaca file backup yang dipilih. Data lokal tidak diubah.",
+                        statusMessage = "Gagal membaca file yang dipilih. Data kamu tidak berubah.",
                         isErrorStatus = true,
                     )
                 }
@@ -290,7 +290,7 @@ class BackupCoordinator(
                 if (totalRead > maxBytes) {
                     throw BackupException(
                         code = BackupErrorCode.FILE_TOO_LARGE,
-                        message = "Ukuran file melebihi batas maksimum 20 MB. Pastikan file yang dipilih adalah backup DOSA.",
+                        message = "Ukuran file terlalu besar (maksimal 20 MB). Pastikan kamu memilih file .dosa dari DOSA.",
                     )
                 }
                 output.write(buffer, 0, read)

@@ -137,7 +137,7 @@ fun BackupRestoreScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            text = uiState.busyMessage ?: "Memproses backup...",
+                            text = uiState.busyMessage ?: "Sedang memproses backup...",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -190,7 +190,7 @@ fun BackupRestoreScreen(
 
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "Ekspor Backup Terenkripsi",
+                    text = "Simpan Backup",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
@@ -203,15 +203,23 @@ fun BackupRestoreScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            text = "Simpan seluruh dompet, kategori, riwayat transaksi, dan jadwal transfer ke satu file terenkripsi AES-256-GCM (PBKDF2 600.000 iterasi). File tidak terikat HP ini dan dapat dipulihkan di perangkat lain.",
+                            text = "Simpan semua dompet, kategori, riwayat transaksi, dan jadwal transfer ke satu file .dosa yang dikunci pakai password pilihanmu. File ini aman dipindah ke HP lain.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+
+                        StepGuideBlock(
+                            steps = listOf(
+                                "1. Buat password minimal ${BackupCrypto.MIN_PASSWORD_LENGTH} karakter.",
+                                "2. Pilih folder untuk menyimpan file .dosa.",
+                                "3. Simpan file-nya dan ingat password-nya (kalau lupa, file tidak bisa dibuka lagi).",
+                            ),
                         )
 
                         PasswordField(
                             value = exportPassword,
                             onValueChange = { exportPassword = it },
-                            label = "Password Backup (min. ${BackupCrypto.MIN_PASSWORD_LENGTH} karakter)",
+                            label = "Password Backup (minimal ${BackupCrypto.MIN_PASSWORD_LENGTH} karakter)",
                             visible = showExportPassword,
                             onToggleVisible = { showExportPassword = !showExportPassword },
                             enabled = !uiState.isBusy,
@@ -220,14 +228,14 @@ fun BackupRestoreScreen(
                         PasswordField(
                             value = exportConfirmPassword,
                             onValueChange = { exportConfirmPassword = it },
-                            label = "Konfirmasi Password Backup",
+                            label = "Ulangi Password Backup",
                             visible = showExportConfirmPassword,
                             onToggleVisible = { showExportConfirmPassword = !showExportConfirmPassword },
                             enabled = !uiState.isBusy,
                         )
 
                         Text(
-                            text = "Penting: Simpan password Anda dengan aman. Password tidak pernah disimpan oleh aplikasi dan tidak bisa dipulihkan jika lupa.",
+                            text = "Password tidak disimpan di aplikasi ini. Pastikan kamu mengingatnya sebelum menyimpan file.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -242,7 +250,7 @@ fun BackupRestoreScreen(
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp),
                         ) {
-                            Text("Ekspor ke File Terenkripsi")
+                            Text("Simpan File Backup")
                         }
                     }
                 }
@@ -250,7 +258,7 @@ fun BackupRestoreScreen(
 
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "Pulihkan Data (Restore)",
+                    text = "Pulihkan Data",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
@@ -268,12 +276,20 @@ fun BackupRestoreScreen(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                text = "Perhatian: Restore akan mengganti seluruh data lokal saat ini setelah file, password, dan integritas seluruh data lolos validasi. Jika password salah atau file rusak, data saat ini tetap utuh.",
+                                text = "Perhatian: memulihkan backup akan mengganti semua data di HP ini dengan isi file backup. Kalau password salah atau file rusak, data kamu sekarang tidak akan berubah.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(12.dp),
                             )
                         }
+
+                        StepGuideBlock(
+                            steps = listOf(
+                                "1. Pilih file .dosa kamu dari penyimpanan HP.",
+                                "2. Masukkan password yang dulu dipakai saat backup.",
+                                "3. Konfirmasi untuk mengganti data di HP dengan isi backup.",
+                            ),
+                        )
 
                         OutlinedButton(
                             onClick = onPickRestoreFile,
@@ -294,7 +310,7 @@ fun BackupRestoreScreen(
 
                         if (uiState.hasSelectedRestoreFile) {
                             Text(
-                                text = "File terpilih: ${uiState.selectedRestoreFileName.orEmpty()}",
+                                text = "File dipilih: ${uiState.selectedRestoreFileName.orEmpty()}",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -331,11 +347,11 @@ fun BackupRestoreScreen(
     }
 
     if (showRestoreConfirmDialog) {
-        val fileName = uiState.selectedRestoreFileName ?: "file terpilih"
+        val fileName = uiState.selectedRestoreFileName ?: "file pilihanmu"
         ConfirmActionDialog(
-            title = "Ganti seluruh data saat ini?",
-            message = "Seluruh dompet, kategori, riwayat transaksi, dan jadwal transfer saat ini akan diganti dengan isi backup \"$fileName\" jika password dan seluruh validasi lulus. Lanjutkan pemulihan?",
-            confirmText = "Pulihkan",
+            title = "Ganti semua data sekarang?",
+            message = "Semua dompet, kategori, riwayat transaksi, dan jadwal transfer di HP ini akan diganti dengan isi file \"$fileName\". Kalau password salah atau file rusak, data kamu sekarang tetap aman.",
+            confirmText = "Ya, Pulihkan",
             isDestructive = true,
             onConfirm = {
                 showRestoreConfirmDialog = false
@@ -343,6 +359,24 @@ fun BackupRestoreScreen(
             },
             onDismiss = { showRestoreConfirmDialog = false },
         )
+    }
+}
+
+@Composable
+private fun StepGuideBlock(steps: List<String>) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = "Langkah singkat",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        steps.forEach { step ->
+            Text(
+                text = step,
+                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

@@ -1,3 +1,6 @@
+import java.io.File
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -5,6 +8,29 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
 }
+
+val keyPropertiesFile = rootProject.file("key.properties")
+val keyProperties = Properties().apply {
+    if (keyPropertiesFile.isFile) {
+        keyPropertiesFile.inputStream().use { load(it) }
+    }
+}
+val releaseStoreFilePath = keyProperties.getProperty("storeFile")?.trim().orEmpty()
+val releaseStorePassword = keyProperties.getProperty("storePassword").orEmpty()
+val releaseKeyAlias = keyProperties.getProperty("keyAlias")?.trim().orEmpty()
+val releaseKeyPassword = keyProperties.getProperty("keyPassword").orEmpty()
+val releaseStoreFileResolved: File? = if (releaseStoreFilePath.isNotEmpty()) {
+    val candidate = File(releaseStoreFilePath)
+    if (candidate.isAbsolute) candidate else rootProject.file(releaseStoreFilePath)
+} else {
+    null
+}
+val hasValidReleaseSigning = keyPropertiesFile.isFile &&
+    releaseStoreFileResolved != null &&
+    releaseStoreFileResolved.isFile &&
+    releaseStorePassword.isNotEmpty() &&
+    releaseKeyAlias.isNotEmpty() &&
+    releaseKeyPassword.isNotEmpty()
 
 android {
     namespace = "id.dosa.app"
@@ -18,9 +44,25 @@ android {
         versionName = "1.0.0"
     }
 
+    signingConfigs {
+        create("release") {
+            if (hasValidReleaseSigning) {
+                storeFile = releaseStoreFileResolved
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("release")
+            ndk {
+                abiFilters += "arm64-v8a"
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -39,6 +81,28 @@ android {
 
     buildFeatures {
         compose = true
+    }
+}
+
+gradle.taskGraph.whenReady {
+    val releasePackagingTasks = setOf(
+        ":app:assembleRelease",
+        ":app:bundleRelease",
+        ":app:packageRelease",
+        ":app:validateSigningRelease",
+    )
+    if (allTasks.any { it.path in releasePackagingTasks } && !hasValidReleaseSigning) {
+        val reason = when {
+            !keyPropertiesFile.isFile ->
+                "File key.properties tidak ditemukan di root proyek."
+            releaseStoreFileResolved == null || !releaseStoreFileResolved.isFile ->
+                "File keystore yang ditunjuk properti storeFile pada key.properties tidak ditemukan."
+            else ->
+                "Properti signing (storeFile, storePassword, keyAlias, keyPassword) pada key.properties belum lengkap."
+        }
+        throw GradleException(
+            "Build release dibatalkan: $reason Lihat panduan konfigurasi signing di README.md.",
+        )
     }
 }
 

@@ -61,7 +61,7 @@ class BackupCrypto(
         } catch (e: GeneralSecurityException) {
             throw BackupException(
                 code = BackupErrorCode.IO_ERROR,
-                message = "Gagal mengenkripsi file backup.",
+                message = "Gagal mengunci file backup. Coba lagi.",
                 cause = e,
             )
         } finally {
@@ -76,13 +76,13 @@ class BackupCrypto(
             if (envelope.size > MAX_BACKUP_FILE_BYTES) {
                 throw BackupException(
                     code = BackupErrorCode.FILE_TOO_LARGE,
-                    message = "Ukuran file backup melebihi batas maksimum yang didukung.",
+                    message = "Ukuran file terlalu besar (maksimal 20 MB). Pastikan kamu memilih file .dosa dari DOSA.",
                 )
             }
             if (envelope.size < FIXED_HEADER_LENGTH + MIN_SALT_LENGTH + IV_LENGTH + GCM_TAG_BYTES) {
                 throw BackupException(
                     code = BackupErrorCode.INVALID_FORMAT,
-                    message = "File bukan format backup DOSA yang valid atau file terpotong.",
+                    message = "File yang dipilih bukan file backup DOSA yang valid atau file-nya rusak.",
                 )
             }
 
@@ -90,7 +90,7 @@ class BackupCrypto(
             if (!magic.contentEquals(MAGIC_BYTES)) {
                 throw BackupException(
                     code = BackupErrorCode.INVALID_FORMAT,
-                    message = "File yang dipilih bukan file backup terenkripsi DOSA.",
+                    message = "File yang dipilih bukan file backup DOSA.",
                 )
             }
 
@@ -103,19 +103,19 @@ class BackupCrypto(
             if (formatVersion != FORMAT_VERSION) {
                 throw BackupException(
                     code = BackupErrorCode.INVALID_FORMAT,
-                    message = "Versi format backup ($formatVersion) tidak didukung oleh versi aplikasi ini.",
+                    message = "File backup ini dibuat dengan versi aplikasi yang lebih baru. Perbarui aplikasi dulu untuk membukanya.",
                 )
             }
             if (fileIterations !in MIN_ITERATIONS..MAX_ITERATIONS) {
                 throw BackupException(
                     code = BackupErrorCode.INVALID_FORMAT,
-                    message = "Parameter keamanan file backup tidak valid.",
+                    message = "File backup rusak atau tidak valid. Data kamu tidak berubah.",
                 )
             }
             if (saltLen !in MIN_SALT_LENGTH..MAX_SALT_LENGTH || ivLen != IV_LENGTH) {
                 throw BackupException(
                     code = BackupErrorCode.INVALID_FORMAT,
-                    message = "Header kriptografi file backup tidak valid.",
+                    message = "File backup rusak atau tidak valid. Data kamu tidak berubah.",
                 )
             }
 
@@ -123,14 +123,14 @@ class BackupCrypto(
             if (envelope.size < headerEnd + GCM_TAG_BYTES) {
                 throw BackupException(
                     code = BackupErrorCode.INVALID_FORMAT,
-                    message = "File backup rusak atau terpotong.",
+                    message = "File backup rusak atau tidak lengkap. Data kamu tidak berubah.",
                 )
             }
 
             if (password.isEmpty()) {
                 throw BackupException(
                     code = BackupErrorCode.AUTH_FAILED,
-                    message = "Masukkan password backup terlebih dahulu.",
+                    message = "Masukkan password file backup dulu.",
                 )
             }
 
@@ -150,13 +150,13 @@ class BackupCrypto(
         } catch (e: AEADBadTagException) {
             throw BackupException(
                 code = BackupErrorCode.AUTH_FAILED,
-                message = "Password salah atau file backup rusak. Data lokal tidak diubah.",
+                message = "Password salah atau file backup rusak. Data kamu tidak berubah.",
                 cause = e,
             )
         } catch (e: GeneralSecurityException) {
             throw BackupException(
                 code = BackupErrorCode.AUTH_FAILED,
-                message = "Gagal membuka enkripsi backup. Data lokal tidak diubah.",
+                message = "File backup gagal dibuka. Cek lagi password atau file-nya, data kamu tidak berubah.",
                 cause = e,
             )
         } finally {
