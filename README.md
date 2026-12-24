@@ -1,50 +1,50 @@
 # DOSA (Dompet Saya)
 
-DOSA adalah aplikasi dompet pribadi untuk Android yang berjalan 100% lokal di HP. Tidak ada akun, tidak ada cloud, tidak ada iklan, dan tidak ada izin internet sama sekali. Semua catatan pemasukan, pengeluaran, transfer, sampai jadwal rutin tersimpan langsung di perangkatmu.
+Aplikasi pencatat keuangan pribadi buat Android yang jalan 100% offline di HP kamu. Tanpa bikin akun, tanpa cloud, tanpa iklan, dan tanpa izin internet sama sekali. Semua catatan pemasukan, pengeluaran, transfer, sampai jadwal nabung rutin cuma tersimpan di perangkatmu sendiri.
 
-## Fitur Utama (v1.0.0)
+## Fitur Utama
 
-- Catat Cepat langsung dari Beranda untuk pengeluaran, pemasukan, dan transfer, plus Form Lengkap kalau butuh mengatur tanggal, catatan, saldo awal (`OPENING`), atau penyesuaian saldo (`ADJUSTMENT`).
-- Kelola banyak dompet sekaligus (Tunai, Bank, E-Wallet, Tabungan) termasuk transfer antar dompet dengan biaya admin terpisah, serta proteksi arsip dan hapus supaya riwayat lama tetap utuh.
-- Ringkasan Beranda berisi total saldo, arus kas hari ini, daftar saldo per dompet, dan diagram kategori berbentuk donut chart (bisa diganti harian atau bulanan, pengeluaran atau pemasukan).
-- Keamanan berlapis di perangkat: database terenkripsi SQLCipher dengan kunci di Android Keystore, Kunci Aplikasi biometrik/PIN HP yang bersifat opt-in dengan auto-lock 30 detik, proteksi layar `FLAG_SECURE`, dan pemblokiran backup cloud bawaan Android.
-- Rekap Harian otomatis lewat WorkManager dengan jam kustom (`00:00` sampai `23:59`) dan pilihan data kemarin atau hari ini. Saat layar HP terkunci, notifikasi hanya menampilkan pesan umum tanpa nominal.
-- Transfer Terjadwal (harian, mingguan, bulanan) untuk rutin memindahkan dana atau menabung otomatis. Kalau saldo dompet asal kurang, transfer dilewati dan notifikasi peringatan dikirim; kalau HP sempat mati beberapa siklus, jadwal hanya diproses satu kali.
-- Backup dan Restore ke satu file `.dosa` yang dikunci dengan password pilihanmu. File ini tidak terikat ke satu perangkat, jadi bisa kamu simpan lalu pulihkan lagi setelah install ulang atau saat pindah HP.
+- **Catat Cepat & Form Lengkap:** Mau catat jajan atau pemasukan tinggal tap langsung dari Beranda. Kalau butuh atur tanggal mundur, tambah catatan, saldo awal, atau penyesuaian saldo, tinggal buka Form Lengkap.
+- **Banyak Dompet Sekaligus:** Pisahkan uang di dompet Tunai, Bank, E-Wallet, dan Tabungan. Transfer antar dompet juga sudah mendukung biaya admin terpisah, plus fitur arsip biar riwayat transaksi lama nggak hilang meski dompetnya sudah nggak dipakai.
+- **Ringkasan & Grafik di Beranda:** Langsung kelihatan total saldo, arus kas hari ini, saldo tiap dompet, sampai diagram donat per kategori (bisa cek harian atau bulanan, pengeluaran atau pemasukan).
+- **Privasi & Keamanan Bawaan:** Database di HP otomatis terenkripsi. Kamu juga bisa nyalain Kunci Aplikasi pakai sidik jari atau PIN HP (otomatis ngunci lagi kalau ditinggal 30 detik). Layar aplikasi nggak bisa di-screenshot, tampilannya disembunyikan di Recent Apps, dan datanya diblokir dari backup cloud Android.
+- **Rekap Harian:** Notifikasi ringkasan transaksi yang jamnya bisa kamu atur sendiri (dari 00:00 sampai 23:59), bebas pilih mau rekap data kemarin atau hari ini. Kalau layar HP lagi terkunci, nominalnya disembunyikan biar nggak keintip.
+- **Transfer Terjadwal:** Cocok buat yang mau rutin mindahin dana atau nabung otomatis (harian, mingguan, atau bulanan). Kalau pas jatuh tempo saldo dompet asal kurang, transfernya batal dan kamu dikasih notifikasi. Kalau HP sempat mati beberapa hari, jadwalnya cuma diproses sekali biar nggak dobel motong saldo.
+- **Backup & Pindah HP:** Ekspor semua data ke satu file `.dosa` yang dikunci pakai password pilihanmu sendiri. File ini nggak terikat ke satu perangkat, jadi bisa kamu simpan dan pakai lagi saat install ulang atau ganti HP.
 
-## Teknologi & Prinsip Kerja
+## Di Balik Layar
 
-- Dibangun dengan Kotlin, Jetpack Compose (Material 3), Room, SQLCipher (`net.zetetic:sqlcipher-android`), Android Keystore, BiometricPrompt, WorkManager, dan `kotlinx-serialization-json`.
-- Target perangkat: Android 13 ke atas (`minSdk 33`, `targetSdk 36`).
-- Semua nominal Rupiah disimpan sebagai bilangan bulat `Long` (tanpa `Float` atau `Double`) supaya tidak ada galat pembulatan.
-- Saldo dompet tidak disimpan sebagai kolom di database, melainkan selalu dihitung ulang dari histori transaksi.
-- File backup `.dosa` memakai enkripsi AES-256-GCM dengan derivasi kunci `PBKDF2WithHmacSHA256` (salt acak dan 600.000 iterasi), serta divalidasi penuh sebelum mengganti data lokal secara atomik.
-- Migrasi Room ditulis eksplisit tanpa `fallbackToDestructiveMigration`, dan manifest gabungan tidak memuat izin `INTERNET` maupun exact alarm.
+Ringkasan singkat buat yang penasaran sama teknisnya:
 
-## Cara Build di Lokal
+- Dibangun native pakai **Kotlin** dan **Jetpack Compose** untuk **Android 13 ke atas** (API 33+).
+- Benar-benar tanpa izin `INTERNET` dan tanpa exact alarm.
+- Semua nominal Rupiah dihitung pakai angka bulat penuh (`Long`), jadi nggak ada drama selisih koma atau salah hitung pembulatan. Saldo dompet juga nggak disimpan terpisah, melainkan selalu dihitung langsung dari riwayat transaksi.
+- Data di HP diamankan dengan SQLCipher dan Android Keystore, sementara file backup `.dosa` dienkripsi terpisah (AES-256-GCM + PBKDF2) supaya aman tapi tetap gampang dipindah ke HP lain.
 
-Prasyarat: JDK 17 dan Android SDK Platform 36.
+## Cara Build Sendiri
 
-Jalankan semua unit test JVM:
+Pastikan di laptop sudah terpasang **JDK 17** dan **Android SDK Platform 36**.
+
+Jalankan unit test:
 
 ```bash
 ./gradlew test
 ```
 
-Build APK debug:
+Bikin APK versi debug:
 
 ```bash
 ./gradlew assembleDebug
 ```
 
-Hasilnya ada di `app/build/outputs/apk/debug/app-debug.apk`.
+File hasilnya ada di `app/build/outputs/apk/debug/app-debug.apk`.
 
-### Build APK Release
+### Bikin APK Versi Release
 
-Build release mengaktifkan R8 (`isMinifyEnabled = true`, `isShrinkResources = true`) dan dikhususkan untuk ABI `arm64-v8a` supaya ukuran APK tetap ramping.
+Versi release sudah diperkecil ukurannya pakai R8 dan difokuskan ke HP 64-bit (`arm64-v8a`) biar ringan.
 
-1. Siapkan keystore release (`.jks` / `.keystore`) di luar folder repo atau pastikan tidak ikut ter-commit.
-2. Buat file `key.properties` di root repo ini (file ini sudah masuk `.gitignore`):
+1. Siapkan file keystore (`.jks` / `.keystore`) dan simpan di luar folder repo ini.
+2. Buat file `key.properties` di folder utama proyek (file ini sudah masuk `.gitignore`):
 
 ```properties
 storeFile=../path/ke/keystore-kamu.jks
@@ -59,4 +59,4 @@ keyPassword=password-key-kamu
 ./gradlew assembleRelease
 ```
 
-APK bertanda tangan akan dibuat di `app/build/outputs/apk/release/app-release.apk`. Jangan pernah melakukan commit file `key.properties` maupun file keystore ke Git.
+APK bertanda tangan bakal muncul di `app/build/outputs/apk/release/app-release.apk`. Jangan pernah commit file `key.properties` atau file keystore kamu ke Git.
