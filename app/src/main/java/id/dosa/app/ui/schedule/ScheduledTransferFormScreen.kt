@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.dosa.app.domain.model.ScheduleFrequency
 import id.dosa.app.ui.components.ConfirmActionDialog
 import id.dosa.app.ui.components.EmptyStateSection
+import id.dosa.app.ui.components.RupiahVisualTransformation
 import id.dosa.app.ui.components.SegmentedControl
 import id.dosa.app.ui.components.SelectorDropdown
 import id.dosa.app.ui.components.filterRupiahDigitsInput
@@ -201,6 +202,7 @@ fun ScheduledTransferFormScreen(
                 label = { Text("Nominal Transfer (Rp)") },
                 prefix = { Text("Rp ") },
                 textStyle = MaterialTheme.typography.bodyLarge.tabularNumbers(),
+                visualTransformation = remember { RupiahVisualTransformation() },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -214,6 +216,7 @@ fun ScheduledTransferFormScreen(
                 placeholder = { Text("0") },
                 prefix = { Text("Rp ") },
                 textStyle = MaterialTheme.typography.bodyLarge.tabularNumbers(),
+                visualTransformation = remember { RupiahVisualTransformation() },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

@@ -66,6 +66,7 @@ import id.dosa.app.domain.model.TransactionType
 import id.dosa.app.domain.model.WalletBalance
 import id.dosa.app.ui.components.EmptyStateSection
 import id.dosa.app.ui.components.LedgerSurfaceGroup
+import id.dosa.app.ui.components.RupiahVisualTransformation
 import id.dosa.app.ui.components.SegmentedControl
 import id.dosa.app.ui.components.SelectorDropdown
 import id.dosa.app.ui.components.filterRupiahDigitsInput
@@ -566,9 +567,10 @@ private fun QuickAddSheet(
                         onClearError()
                     },
                     label = { Text("Nominal (Rp)") },
-                    placeholder = { Text("Contoh: 25000") },
+                    placeholder = { Text("Contoh: 25.000") },
                     prefix = { Text("Rp ") },
                     textStyle = MaterialTheme.typography.bodyLarge.tabularNumbers(),
+                    visualTransformation = remember { RupiahVisualTransformation() },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -610,6 +612,7 @@ private fun QuickAddSheet(
                         placeholder = { Text("0") },
                         prefix = { Text("Rp ") },
                         textStyle = MaterialTheme.typography.bodyLarge.tabularNumbers(),
+                        visualTransformation = remember { RupiahVisualTransformation() },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

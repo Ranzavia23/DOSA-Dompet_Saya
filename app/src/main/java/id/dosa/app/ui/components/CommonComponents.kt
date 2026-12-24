@@ -45,7 +45,11 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.dosa.app.R
@@ -327,9 +331,58 @@ fun FirstVisitWipeIn(
     }
 }
 
+private const val MAX_RUPIAH_INPUT_DIGITS = 18
+
 /**
- * Hanya mengizinkan digit angka (dan opsional titik pemisah ribuan)
- * agar input nominal Rupiah selalu bilangan bulat Long.
+ * Hanya menyimpan digit 0-9 (maksimal 18 digit agar aman dalam batas Long).
+ * Pemisah ribuan titik ditampilkan otomatis melalui [RupiahVisualTransformation].
  */
 fun filterRupiahDigitsInput(raw: String): String =
-    raw.filter { it.isDigit() || it == '.' }
+    raw.filter { it in '0'..'9' }.take(MAX_RUPIAH_INPUT_DIGITS)
+
+/**
+ * Menampilkan pemisah ribuan titik secara otomatis saat pengguna mengetik nominal Rupiah
+ * (misal "11000000" -> "11.000.000") dengan pemetaan kursor yang presisi.
+ */
+class RupiahVisualTransformation : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val original = text.text
+        val n = original.length
+        if (n <= 3 || original.any { it !in '0'..'9' }) {
+            return TransformedText(text, OffsetMapping.Identity)
+        }
+
+        val firstGroup = ((n - 1) % 3) + 1
+        val formatted = buildString(n + (n - 1) / 3) {
+            for (i in 0 until n) {
+                if (i > 0 && (n - i) % 3 == 0) {
+                    append('.')
+                }
+                append(original[i])
+            }
+        }
+
+        val offsetMapping = object : OffsetMapping {
+            override fun originalToTransformed(offset: Int): Int {
+                val clamped = offset.coerceIn(0, n)
+                if (clamped <= firstGroup) return clamped
+                val dotsBefore = ((clamped - firstGroup - 1) / 3) + 1
+                return (clamped + dotsBefore).coerceIn(0, formatted.length)
+            }
+
+            override fun transformedToOriginal(offset: Int): Int {
+                val clamped = offset.coerceIn(0, formatted.length)
+                var dotsBefore = 0
+                for (i in 0 until clamped) {
+                    if (formatted[i] == '.') dotsBefore++
+                }
+                return (clamped - dotsBefore).coerceIn(0, n)
+            }
+        }
+
+        return TransformedText(AnnotatedString(formatted), offsetMapping)
+    }
+
+    override fun equals(other: Any?): Boolean = other is RupiahVisualTransformation
+    override fun hashCode(): Int = javaClass.hashCode()
+}

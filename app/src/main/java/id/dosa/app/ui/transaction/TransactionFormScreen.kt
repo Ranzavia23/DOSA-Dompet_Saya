@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.dosa.app.domain.model.TransactionType
 import id.dosa.app.ui.components.ConfirmActionDialog
+import id.dosa.app.ui.components.RupiahVisualTransformation
 import id.dosa.app.ui.components.SelectorDropdown
 import id.dosa.app.ui.components.filterRupiahDigitsInput
 import id.dosa.app.ui.theme.tabularNumbers
@@ -191,6 +192,7 @@ fun TransactionFormScreen(
                     Text("${sign}Rp ")
                 },
                 textStyle = MaterialTheme.typography.bodyLarge.tabularNumbers(),
+                visualTransformation = remember { RupiahVisualTransformation() },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -229,6 +231,7 @@ fun TransactionFormScreen(
                     placeholder = { Text("0") },
                     prefix = { Text("Rp ") },
                     textStyle = MaterialTheme.typography.bodyLarge.tabularNumbers(),
+                    visualTransformation = remember { RupiahVisualTransformation() },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
