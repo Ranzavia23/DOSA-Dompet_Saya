@@ -12,6 +12,7 @@ import id.dosa.app.domain.model.ScheduleFrequency
 import id.dosa.app.domain.model.TransactionType
 import id.dosa.app.domain.model.WalletType
 import id.dosa.app.data.local.entity.toDomain
+import id.dosa.app.notification.NotificationPermissionHelper
 import java.time.LocalDate
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -401,5 +402,109 @@ class ScheduledTransferLogicTest {
             assertFalse(content.publicText.contains("GoPay"))
             assertFalse(content.publicText.any { it.isDigit() })
         }
+    }
+
+    @Test
+    fun executor_notificationPolicy_api30To32VsApi33Plus_dispatchesCorrectlyWithoutBlockingTransfers() = runTest {
+        suspend fun runScenario(
+            sdkInt: Int,
+            areNotificationsEnabled: Boolean,
+            checkPostNotificationsGranted: () -> Boolean,
+        ): Pair<Int, Int> {
+            val walletDao = FakeWalletDao()
+            val txDao = FakeTransactionDao()
+            val scheduleDao = FakeScheduledTransferDao()
+            val dispatchedNotifications = mutableListOf<ScheduledTransferNotificationContent>()
+
+            walletDao.insert(WalletEntity("w-bank", "BCA", WalletType.BANK))
+            walletDao.insert(WalletEntity("w-save", "Tabungan", WalletType.SAVINGS))
+            txDao.insert(
+                TransactionEntity(
+                    id = "tx-open",
+                    type = TransactionType.OPENING,
+                    walletId = "w-bank",
+                    amount = 300_000L,
+                    date = "2026-12-01",
+                    createdAt = 1L,
+                ),
+            )
+            scheduleDao.insert(
+                ScheduledTransferEntity(
+                    id = "sch-api-$sdkInt",
+                    name = "Tabungan Rutin",
+                    fromWalletId = "w-bank",
+                    toWalletId = "w-save",
+                    amount = 50_000L,
+                    fee = 0L,
+                    frequency = ScheduleFrequency.DAILY,
+                    nextRunDate = "2026-12-24",
+                    active = true,
+                    createdAt = 10L,
+                ),
+            )
+
+            val executor = ScheduledTransferExecutor(
+                walletDao = walletDao,
+                transactionDao = txDao,
+                scheduledTransferDao = scheduleDao,
+                transactionRunner = FakeTransactionRunner(),
+                eventNotifier = { event ->
+                    val allowed = NotificationPermissionHelper.evaluateNotificationAccess(
+                        sdkInt = sdkInt,
+                        areNotificationsEnabled = areNotificationsEnabled,
+                        checkPostNotificationsGranted = checkPostNotificationsGranted,
+                    )
+                    if (allowed) {
+                        dispatchedNotifications.add(ScheduledTransferNotificationFormatter.format(event))
+                    }
+                },
+                todayProvider = { LocalDate.of(2026, 12, 24) },
+            )
+
+            executor.processDueSchedules()
+            val transferCount = txDao.getAll().count { it.type == TransactionType.TRANSFER }
+            return transferCount to dispatchedNotifications.size
+        }
+
+        // API 30-32: notifikasi OS aktif -> transfer & notifikasi jalan tanpa cek POST_NOTIFICATIONS
+        for (api in listOf(30, 31, 32)) {
+            val (transfers, notified) = runScenario(
+                sdkInt = api,
+                areNotificationsEnabled = true,
+                checkPostNotificationsGranted = {
+                    throw AssertionError("POST_NOTIFICATIONS tidak boleh dicek pada API $api")
+                },
+            )
+            assertEquals(1, transfers)
+            assertEquals(1, notified)
+
+            // API 30-32: notifikasi OS dimatikan -> transfer tetap jalan, notifikasi dilewati
+            val (transfersDisabled, notifiedDisabled) = runScenario(
+                sdkInt = api,
+                areNotificationsEnabled = false,
+                checkPostNotificationsGranted = {
+                    throw AssertionError("POST_NOTIFICATIONS tidak boleh dicek pada API $api")
+                },
+            )
+            assertEquals(1, transfersDisabled)
+            assertEquals(0, notifiedDisabled)
+        }
+
+        // API 33+: butuh POST_NOTIFICATIONS dan notifikasi OS aktif
+        val (transfersDenied, notifiedDenied) = runScenario(
+            sdkInt = 33,
+            areNotificationsEnabled = true,
+            checkPostNotificationsGranted = { false },
+        )
+        assertEquals(1, transfersDenied)
+        assertEquals(0, notifiedDenied)
+
+        val (transfersGranted, notifiedGranted) = runScenario(
+            sdkInt = 33,
+            areNotificationsEnabled = true,
+            checkPostNotificationsGranted = { true },
+        )
+        assertEquals(1, transfersGranted)
+        assertEquals(1, notifiedGranted)
     }
 }

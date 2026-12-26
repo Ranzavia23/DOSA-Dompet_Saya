@@ -4,6 +4,7 @@ import id.dosa.app.domain.logic.LedgerCalculator
 import id.dosa.app.domain.model.DailySummary
 import id.dosa.app.domain.model.Transaction
 import id.dosa.app.domain.model.TransactionType
+import id.dosa.app.notification.NotificationPermissionHelper
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -342,5 +343,135 @@ class DailyRecapLogicTest {
         assertEquals("Uji Rekap Hari Ini (2026-12-24)", preview.privateTitle)
         assertEquals("Masuk Rp 120.000 | Keluar Rp 30.000", preview.privateText)
         assertEquals("2026-12-22", store.load().lastSentDate)
+    }
+
+    @Test
+    fun executor_api30To32_sendsWhenOsNotificationsEnabled_andSkipsWhenDisabledWithoutCheckingPostNotifications() = runTest {
+        val now = ZonedDateTime.of(2026, 12, 24, 0, 5, 0, 0, jakartaZone)
+
+        for (api in listOf(30, 31, 32)) {
+            val enabledStore = InMemoryRecapStateStore(DailyRecapState(enabled = true, lastSentDate = null))
+            val enabledSender = PolicyBackedRecapSender(
+                sdkInt = api,
+                areNotificationsEnabled = true,
+                checkPostNotificationsGranted = {
+                    throw AssertionError("POST_NOTIFICATIONS tidak boleh dicek pada API $api")
+                },
+            )
+            val enabledExecutor = DailyRecapExecutor(
+                stateStore = enabledStore,
+                notificationSender = enabledSender,
+                summaryProvider = { date -> DailySummary(date = date, income = 80_000L, expense = 20_000L) },
+                nowProvider = { now },
+            )
+
+            assertEquals(DailyRecapRunOutcome.SENT, enabledExecutor.runScheduledRecap())
+            assertEquals("2026-12-23", enabledStore.load().lastSentDate)
+            assertEquals(1, enabledSender.sentDaily.size)
+            assertTrue(enabledExecutor.sendPreviewRecap())
+            assertEquals(1, enabledSender.sentPreview.size)
+
+            val disabledStore = InMemoryRecapStateStore(DailyRecapState(enabled = true, lastSentDate = null))
+            val disabledSender = PolicyBackedRecapSender(
+                sdkInt = api,
+                areNotificationsEnabled = false,
+                checkPostNotificationsGranted = {
+                    throw AssertionError("POST_NOTIFICATIONS tidak boleh dicek pada API $api")
+                },
+            )
+            val disabledExecutor = DailyRecapExecutor(
+                stateStore = disabledStore,
+                notificationSender = disabledSender,
+                summaryProvider = { date -> DailySummary(date = date, income = 80_000L, expense = 20_000L) },
+                nowProvider = { now },
+            )
+
+            assertEquals(DailyRecapRunOutcome.SKIPPED_NO_PERMISSION, disabledExecutor.runScheduledRecap())
+            assertNull(disabledStore.load().lastSentDate)
+            assertEquals(0, disabledSender.sentDaily.size)
+            assertFalse(disabledExecutor.sendPreviewRecap())
+            assertEquals(0, disabledSender.sentPreview.size)
+        }
+    }
+
+    @Test
+    fun executor_api33Plus_requiresPostNotificationsAndOsNotificationsEnabled() = runTest {
+        val now = ZonedDateTime.of(2026, 12, 24, 0, 5, 0, 0, jakartaZone)
+
+        val deniedRuntimeStore = InMemoryRecapStateStore(DailyRecapState(enabled = true, lastSentDate = null))
+        val deniedRuntimeSender = PolicyBackedRecapSender(
+            sdkInt = 33,
+            areNotificationsEnabled = true,
+            checkPostNotificationsGranted = { false },
+        )
+        val deniedRuntimeExecutor = DailyRecapExecutor(
+            stateStore = deniedRuntimeStore,
+            notificationSender = deniedRuntimeSender,
+            summaryProvider = { date -> DailySummary(date = date, income = 40_000L, expense = 15_000L) },
+            nowProvider = { now },
+        )
+        assertEquals(DailyRecapRunOutcome.SKIPPED_NO_PERMISSION, deniedRuntimeExecutor.runScheduledRecap())
+        assertNull(deniedRuntimeStore.load().lastSentDate)
+        assertFalse(deniedRuntimeExecutor.sendPreviewRecap())
+
+        val osDisabledStore = InMemoryRecapStateStore(DailyRecapState(enabled = true, lastSentDate = null))
+        val osDisabledSender = PolicyBackedRecapSender(
+            sdkInt = 36,
+            areNotificationsEnabled = false,
+            checkPostNotificationsGranted = { true },
+        )
+        val osDisabledExecutor = DailyRecapExecutor(
+            stateStore = osDisabledStore,
+            notificationSender = osDisabledSender,
+            summaryProvider = { date -> DailySummary(date = date, income = 40_000L, expense = 15_000L) },
+            nowProvider = { now },
+        )
+        assertEquals(DailyRecapRunOutcome.SKIPPED_NO_PERMISSION, osDisabledExecutor.runScheduledRecap())
+        assertNull(osDisabledStore.load().lastSentDate)
+        assertFalse(osDisabledExecutor.sendPreviewRecap())
+
+        val grantedStore = InMemoryRecapStateStore(DailyRecapState(enabled = true, lastSentDate = null))
+        val grantedSender = PolicyBackedRecapSender(
+            sdkInt = 33,
+            areNotificationsEnabled = true,
+            checkPostNotificationsGranted = { true },
+        )
+        val grantedExecutor = DailyRecapExecutor(
+            stateStore = grantedStore,
+            notificationSender = grantedSender,
+            summaryProvider = { date -> DailySummary(date = date, income = 40_000L, expense = 15_000L) },
+            nowProvider = { now },
+        )
+        assertEquals(DailyRecapRunOutcome.SENT, grantedExecutor.runScheduledRecap())
+        assertEquals("2026-12-23", grantedStore.load().lastSentDate)
+        assertTrue(grantedExecutor.sendPreviewRecap())
+    }
+
+    private class PolicyBackedRecapSender(
+        private val sdkInt: Int,
+        private val areNotificationsEnabled: Boolean,
+        private val checkPostNotificationsGranted: () -> Boolean,
+    ) : DailyRecapNotificationSender {
+        val sentDaily: MutableList<DailyRecapNotificationContent> = mutableListOf()
+        val sentPreview: MutableList<DailyRecapNotificationContent> = mutableListOf()
+
+        override fun hasPermission(): Boolean =
+            NotificationPermissionHelper.evaluateNotificationAccess(
+                sdkInt = sdkInt,
+                areNotificationsEnabled = areNotificationsEnabled,
+                checkPostNotificationsGranted = checkPostNotificationsGranted,
+            )
+
+        override fun showDailyRecap(content: DailyRecapNotificationContent): Boolean {
+            if (!hasPermission()) return false
+            sentDaily.add(content)
+            return true
+        }
+
+        override fun showPreviewRecap(content: DailyRecapNotificationContent): Boolean {
+            if (!hasPermission()) return false
+            sentPreview.add(content)
+            return true
+        }
     }
 }

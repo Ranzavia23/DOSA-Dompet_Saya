@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
@@ -17,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import id.dosa.app.notification.NotificationPermissionHelper
 import id.dosa.app.recap.DailyRecapScheduleCalculator
 import id.dosa.app.security.AppLockMethod
 import id.dosa.app.security.AuthAvailability
@@ -73,7 +75,11 @@ class MainActivity : FragmentActivity() {
             showOpenNotifSettingsFallback = false
             recapStatusMessage = "Izin notifikasi aktif."
         } else {
-            val canAskAgain = shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+            val canAskAgain = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                false
+            }
             showOpenNotifSettingsFallback = !canAskAgain
             recapStatusMessage = if (canAskAgain) {
                 "Izin notifikasi belum diberikan."
@@ -233,6 +239,7 @@ class MainActivity : FragmentActivity() {
                         DailyRecapSettingsSheet(
                             recapState = recapState,
                             hasNotificationPermission = hasNotificationPermission,
+                            requiresRuntimePermission = NotificationPermissionHelper.requiresRuntimePermission(),
                             showOpenSettingsFallback = showOpenNotifSettingsFallback,
                             statusMessage = recapStatusMessage,
                             onDismiss = {
@@ -258,11 +265,15 @@ class MainActivity : FragmentActivity() {
                             },
                             onRequestPermission = {
                                 recapStatusMessage = null
-                                try {
-                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } catch (_: ActivityNotFoundException) {
-                                    showOpenNotifSettingsFallback = true
-                                    recapStatusMessage = "Buka Pengaturan Notifikasi perangkat untuk mengaktifkan izin."
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    try {
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } catch (_: ActivityNotFoundException) {
+                                        showOpenNotifSettingsFallback = true
+                                        recapStatusMessage = "Buka Pengaturan Notifikasi perangkat untuk mengaktifkan izin."
+                                        openAppNotificationSettings()
+                                    }
+                                } else {
                                     openAppNotificationSettings()
                                 }
                             },
@@ -318,6 +329,11 @@ class MainActivity : FragmentActivity() {
         hasNotificationPermission = appContainer.dailyRecapNotifier.hasPermission()
         if (hasNotificationPermission) {
             showOpenNotifSettingsFallback = false
+        } else if (
+            !NotificationPermissionHelper.requiresRuntimePermission() ||
+            NotificationPermissionHelper.isRuntimePostNotificationsGranted(this)
+        ) {
+            showOpenNotifSettingsFallback = true
         }
     }
 

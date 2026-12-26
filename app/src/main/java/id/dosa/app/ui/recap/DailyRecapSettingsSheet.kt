@@ -53,6 +53,7 @@ import id.dosa.app.ui.theme.tabularNumbers
 fun DailyRecapSettingsSheet(
     recapState: DailyRecapState,
     hasNotificationPermission: Boolean,
+    requiresRuntimePermission: Boolean = true,
     showOpenSettingsFallback: Boolean,
     statusMessage: String?,
     onDismiss: () -> Unit,
@@ -220,7 +221,11 @@ fun DailyRecapSettingsSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            text = if (hasNotificationPermission) "Diizinkan" else "Belum diizinkan",
+                            text = when {
+                                hasNotificationPermission -> "Diizinkan"
+                                requiresRuntimePermission -> "Belum diizinkan"
+                                else -> "Nonaktif di pengaturan"
+                            },
                             style = MaterialTheme.typography.labelLarge,
                             color = if (hasNotificationPermission) {
                                 extended.income
@@ -264,12 +269,13 @@ fun DailyRecapSettingsSheet(
                 }
             }
 
+            val showRuntimeRequestButton = requiresRuntimePermission && !showOpenSettingsFallback
             if (!hasNotificationPermission) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (!showOpenSettingsFallback) {
+                    if (showRuntimeRequestButton) {
                         Button(
                             onClick = onRequestPermission,
                             shape = RoundedCornerShape(12.dp),
@@ -335,10 +341,13 @@ fun DailyRecapSettingsSheet(
                     Text("Kirim Notifikasi Uji")
                 }
                 Text(
-                    text = if (hasNotificationPermission) {
-                        "Pratinjau memakai data transaksi hari ini dan tidak memengaruhi jadwal anti-duplikat harian."
-                    } else {
-                        "Izinkan notifikasi terlebih dahulu untuk mengirim pratinjau."
+                    text = when {
+                        hasNotificationPermission ->
+                            "Pratinjau memakai data transaksi hari ini dan tidak memengaruhi jadwal anti-duplikat harian."
+                        requiresRuntimePermission ->
+                            "Izinkan notifikasi terlebih dahulu untuk mengirim pratinjau."
+                        else ->
+                            "Aktifkan notifikasi di Pengaturan Notifikasi perangkat untuk mengirim pratinjau."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

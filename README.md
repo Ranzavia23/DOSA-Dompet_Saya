@@ -16,7 +16,7 @@ Aplikasi pencatat keuangan pribadi buat Android yang jalan 100% offline di HP ka
 
 Ringkasan singkat buat yang penasaran sama teknisnya:
 
-- Dibangun native pakai **Kotlin** dan **Jetpack Compose** untuk **Android 13 ke atas** (API 33+).
+- Dibangun native pakai **Kotlin** dan **Jetpack Compose** untuk **Android 11 ke atas**.
 - Benar-benar tanpa izin `INTERNET` dan tanpa exact alarm.
 - Semua nominal Rupiah dihitung pakai angka bulat penuh (`Long`), jadi nggak ada drama selisih koma atau salah hitung pembulatan. Saldo dompet juga nggak disimpan terpisah, melainkan selalu dihitung langsung dari riwayat transaksi.
 - Data di HP diamankan dengan SQLCipher dan Android Keystore, sementara file backup `.dosa` dienkripsi terpisah (AES-256-GCM + PBKDF2) supaya aman tapi tetap gampang dipindah ke HP lain.

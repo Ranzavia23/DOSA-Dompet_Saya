@@ -7,6 +7,7 @@ object RupiahFormatter {
     private val PLAIN_DIGITS = Regex("^\\d+$")
     private val GROUPED_THOUSANDS = Regex("^\\d{1,3}(\\.\\d{3})+$")
     private val ONE_THOUSAND = BigInteger.valueOf(1000L)
+    private val TWO = BigInteger.valueOf(2L)
 
     fun format(amount: Long): String {
         val isNegative = amount < 0L
@@ -34,7 +35,7 @@ object RupiahFormatter {
         val bigTotal = BigInteger.valueOf(total)
         val tenths = bigPart
             .multiply(ONE_THOUSAND)
-            .add(bigTotal.divide(BigInteger.TWO))
+            .add(bigTotal.divide(TWO))
             .divide(bigTotal)
             .min(ONE_THOUSAND)
             .toInt()

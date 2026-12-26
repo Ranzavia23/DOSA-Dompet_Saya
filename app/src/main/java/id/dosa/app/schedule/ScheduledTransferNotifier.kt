@@ -1,6 +1,5 @@
 package id.dosa.app.schedule
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
@@ -8,12 +7,11 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import id.dosa.app.MainActivity
 import id.dosa.app.R
+import id.dosa.app.notification.NotificationPermissionHelper
 
 class ScheduledTransferNotifier(
     context: Context,
@@ -33,13 +31,8 @@ class ScheduledTransferNotifier(
         manager.createNotificationChannel(channel)
     }
 
-    fun hasPermission(): Boolean {
-        val granted = ContextCompat.checkSelfPermission(
-            appContext,
-            Manifest.permission.POST_NOTIFICATIONS,
-        ) == PackageManager.PERMISSION_GRANTED
-        return granted && NotificationManagerCompat.from(appContext).areNotificationsEnabled()
-    }
+    fun hasPermission(): Boolean =
+        NotificationPermissionHelper.hasNotificationPermission(appContext)
 
     fun notify(event: ScheduledExecutionEvent): Boolean {
         val content = ScheduledTransferNotificationFormatter.format(event)
